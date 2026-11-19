@@ -1,0 +1,420 @@
+import { useState, useEffect } from "react";
+import {
+  Package,
+  Bookmark,
+  User,
+  ArrowRight,
+  FileText,
+  Trash2,
+  ExternalLink,
+  Save,
+} from "lucide-react";
+import { useAuth } from "../context/AuthContext.jsx";
+import { useLanguage } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { ORDER_STATUS_META } from "../data/catalog.js";
+import { formatPrice } from "../utils/pricing.js";
+import { resolveCalligraphyFont } from "../utils/fontHelper.js";
+import InvoiceModal from "./InvoiceModal.jsx";
+
+const DEMO_SPECIMENS_KEY = "dar_alnakheel_saved_specimens";
+
+const TIMELINE_STEPS = [
+  { key: "pending_review", step: 1, ar: "مراجعة النص", en: "Review" },
+  { key: "in_production", step: 2, ar: "التخطيط والطباعة", en: "Calligraphy" },
+  { key: "shipped", step: 3, ar: "الشحن المؤمّن", en: "Shipped" },
+  { key: "completed", step: 4, ar: "تم التسليم", en: "Delivered" },
+];
+
+export default function CustomerDashboard({
+  onBackToStore,
+  onLoadSpecimenToLab,
+}) {
+  const { user, profile, updateProfile } = useAuth();
+  const { t, lang, isRTL } = useLanguage();
+  const { showToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState("orders");
+  const [orders, setOrders] = useState([]);
+  const [specimens, setSpecimens] = useState([]);
+  const [selectedInvoiceOrder, setSelectedInvoiceOrder] = useState(null);
+
+  const [fullName, setFullName] = useState(() => profile?.full_name || "");
+  const [phone, setPhone] = useState(() => profile?.phone || "");
+  const [city, setCity] = useState(() => profile?.city || "الدمام");
+  const [address, setAddress] = useState(() => profile?.address || "");
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadData() {
+      if (!user) return;
+      if (isSupabaseConfigured && supabase) {
+        const [ordersRes, specimensRes] = await Promise.all([
+          supabase
+            .from("orders")
+            .select("*")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false }),
+          supabase
+            .from("saved_specimens")
+            .select("*")
+            .eq("user_id", user.id)
+            .order("created_at", { ascending: false }),
+        ]);
+        if (active) {
+          setOrders(ordersRes.data || []);
+          setSpecimens(specimensRes.data || []);
+        }
+      } else {
+        const allOrders = JSON.parse(
+          localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
+        );
+        const allSpecs = JSON.parse(
+          localStorage.getItem(DEMO_SPECIMENS_KEY) || "[]",
+        );
+        if (active) {
+          setOrders(
+            allOrders.filter(
+              (o) => o.user_id === user.id || o.customer_email === user.email,
+            ),
+          );
+          setSpecimens(
+            allSpecs.filter((s) => !s.user_id || s.user_id === user.id),
+          );
+        }
+      }
+    }
+    loadData();
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const handleDeleteSpecimen = async (id) => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.from("saved_specimens").delete().eq("id", id);
+    } else {
+      const stored = JSON.parse(
+        localStorage.getItem(DEMO_SPECIMENS_KEY) || "[]",
+      );
+      localStorage.setItem(
+        DEMO_SPECIMENS_KEY,
+        JSON.stringify(stored.filter((s) => s.id !== id)),
+      );
+    }
+    setSpecimens((prev) => prev.filter((s) => s.id !== id));
+    showToast(lang === "en" ? "Draft removed" : "تم حذف المسودة", "info");
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      await updateProfile({
+        full_name: fullName.trim(),
+        phone: phone.trim(),
+        city: city.trim(),
+        address: address.trim(),
+      });
+      showToast(lang === "en" ? "Profile updated" : "تم حفظ التعديلات بنجاح");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  return (
+    <section className="animate-fade-up mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#14261E]/15 pb-6">
+        <div>
+          <h1 className="font-amiri text-2xl font-bold sm:text-3xl">
+            {t("dashTitle")}
+          </h1>
+          <p className="mt-1 text-xs text-[#14261E]/70">{t("dashSubtitle")}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onBackToStore}
+          className="inline-flex items-center gap-1.5 border border-[#14261E] px-4 py-2 text-xs font-medium transition-colors hover:bg-[#14261E] hover:text-[#FBF9F5]"
+        >
+          <ArrowRight className={`h-4 w-4 ${isRTL ? "" : "rotate-180"}`} />
+          <span>{t("backToStore")}</span>
+        </button>
+      </div>
+
+      <div className="mt-8 flex flex-wrap gap-2 border-b border-[#14261E]/15 pb-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab("orders")}
+          className={`inline-flex items-center gap-2 border px-4 py-2.5 text-xs font-semibold transition-all ${
+            activeTab === "orders"
+              ? "border-[#14261E] bg-[#14261E] text-[#FBF9F5]"
+              : "border-[#14261E]/25 bg-white text-[#14261E]"
+          }`}
+        >
+          <Package className="h-4 w-4" />
+          <span>
+            {t("dashTabOrders")} ({orders.length})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("specimens")}
+          className={`inline-flex items-center gap-2 border px-4 py-2.5 text-xs font-semibold transition-all ${
+            activeTab === "specimens"
+              ? "border-[#14261E] bg-[#14261E] text-[#FBF9F5]"
+              : "border-[#14261E]/25 bg-white text-[#14261E]"
+          }`}
+        >
+          <Bookmark className="h-4 w-4" />
+          <span>
+            {t("dashTabDrafts")} ({specimens.length})
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("profile")}
+          className={`inline-flex items-center gap-2 border px-4 py-2.5 text-xs font-semibold transition-all ${
+            activeTab === "profile"
+              ? "border-[#14261E] bg-[#14261E] text-[#FBF9F5]"
+              : "border-[#14261E]/25 bg-white text-[#14261E]"
+          }`}
+        >
+          <User className="h-4 w-4" />
+          <span>{t("dashTabProfile")}</span>
+        </button>
+      </div>
+
+      {activeTab === "orders" && (
+        <div className="mt-6 space-y-4">
+          {orders.length === 0 ? (
+            <div className="border border-[#14261E]/20 bg-white p-10 text-center text-sm text-[#14261E]/65">
+              {t("noOrdersYet")}
+            </div>
+          ) : (
+            orders.map((order) => {
+              const meta = ORDER_STATUS_META[order.status] || {
+                step: 1,
+                label: order.status,
+                labelEn: order.status,
+                badgeClass: "bg-stone-100 text-stone-800",
+              };
+              return (
+                <div
+                  key={order.id}
+                  className="border border-[#14261E]/25 bg-white p-5 transition-shadow hover:shadow-md"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#14261E]/10 pb-4">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-mono text-sm font-bold text-[#9E2A2B]">
+                        {order.order_number}
+                      </span>
+                      <span
+                        className={`px-2.5 py-1 text-[11px] font-semibold ${meta.badgeClass}`}
+                      >
+                        {lang === "en" ? meta.labelEn : meta.label}
+                      </span>
+                      {order.tracking_number && (
+                        <span className="border border-[#14261E]/20 bg-[#FBF9F5] px-2 py-0.5 font-mono text-xs">
+                          #{order.tracking_number}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <strong className="font-amiri text-lg">
+                        {formatPrice(order.total_amount, lang)}
+                      </strong>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedInvoiceOrder(order)}
+                        className="inline-flex items-center gap-1.5 border border-[#14261E] px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-[#14261E] hover:text-[#FBF9F5]"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>{t("taxInvoice")}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {meta.step > 0 && (
+                    <div className="my-4 grid grid-cols-4 gap-2">
+                      {TIMELINE_STEPS.map((st) => {
+                        const done = meta.step >= st.step;
+                        return (
+                          <div key={st.key} className="space-y-1">
+                            <div
+                              className={`h-1.5 w-full transition-all ${
+                                done ? "bg-[#9E2A2B]" : "bg-[#14261E]/15"
+                              }`}
+                            />
+                            <span
+                              className={`block text-[10px] font-semibold ${
+                                done ? "text-[#9E2A2B]" : "opacity-50"
+                              }`}
+                            >
+                              {lang === "en" ? st.en : st.ar}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="mt-2 space-y-1 text-xs">
+                    {(order.items || []).map((item, idx) => (
+                      <div key={idx}>
+                        • {item.title} × {item.quantity} ({item.sizeLabel})
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {activeTab === "specimens" && (
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
+          {specimens.map((spec) => {
+            const fObj = resolveCalligraphyFont(spec.fontClass || spec.font);
+            const textContent = spec.custom_text || spec.text || "";
+            return (
+              <div
+                key={spec.id}
+                className="letterpress-card border border-[#14261E]/25 bg-white p-5"
+              >
+                <span className="text-xs font-semibold text-[#9E2A2B]">
+                  {lang === "en" ? fObj.labelEn : fObj.labelAr}
+                </span>
+                <div
+                  dir="rtl"
+                  className="my-4 border border-[#14261E]/10 bg-[#FBF9F5] p-4 text-center"
+                >
+                  <p
+                    style={{ fontFamily: fObj.fontFamily }}
+                    className={`${fObj.className} text-2xl`}
+                  >
+                    {textContent}
+                  </p>
+                </div>
+                <div className="flex justify-between">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onLoadSpecimenToLab({
+                        ...spec,
+                        font: fObj.id,
+                        text: textContent,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 bg-[#14261E] px-3.5 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#9E2A2B]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    <span>{t("openInLab")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSpecimen(spec.id)}
+                    className="border border-rose-200 p-2 text-rose-700 hover:bg-rose-700 hover:text-white"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {activeTab === "profile" && (
+        <form
+          onSubmit={handleSaveProfile}
+          className="mt-6 max-w-2xl space-y-4 border border-[#14261E]/25 bg-white p-6"
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                {t("fullName")}
+              </label>
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                className="w-full border border-[#14261E]/25 bg-[#FBF9F5] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                {t("phone")}
+              </label>
+              <input
+                type="tel"
+                dir="ltr"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="w-full border border-[#14261E]/25 bg-[#FBF9F5] px-3 py-2 text-left text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                {t("city")}
+              </label>
+              <input
+                type="text"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className="w-full border border-[#14261E]/25 bg-[#FBF9F5] px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">
+                {t("email")}
+              </label>
+              <input
+                type="email"
+                disabled
+                dir="ltr"
+                value={profile?.email || ""}
+                className="w-full border border-[#14261E]/20 bg-[#FBF9F5] px-3 py-2 text-left text-sm opacity-65"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold">
+              {t("address")}
+            </label>
+            <textarea
+              rows="2"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              className="w-full border border-[#14261E]/25 bg-[#FBF9F5] px-3 py-2 text-sm"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingProfile}
+            className="inline-flex items-center gap-2 bg-[#14261E] px-6 py-3 text-xs font-semibold text-[#FBF9F5] hover:bg-[#9E2A2B]"
+          >
+            <Save className="h-4 w-4" />
+            <span>{savingProfile ? "..." : t("saveChanges")}</span>
+          </button>
+        </form>
+      )}
+
+      {selectedInvoiceOrder && (
+        <InvoiceModal
+          order={selectedInvoiceOrder}
+          onClose={() => setSelectedInvoiceOrder(null)}
+        />
+      )}
+    </section>
+  );
+}

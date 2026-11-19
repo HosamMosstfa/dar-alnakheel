@@ -1,0 +1,336 @@
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+} from "react";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+
+const AuthContext = createContext(null);
+const DEMO_SESSION_KEY = "dar_alnakheel_demo_session_v1";
+const DEMO_USERS_KEY = "dar_alnakheel_demo_users_v1";
+
+function buildFallbackProfile(authUser, extra = {}) {
+  const email = String(authUser?.email || extra.email || "").trim();
+  const isDefaultAdmin = email.toLowerCase().includes("admin");
+  return {
+    id: authUser?.id || `demo-${Math.random().toString(36).slice(2, 10)}`,
+    email,
+    full_name:
+      extra.fullName ||
+      extra.full_name ||
+      authUser?.user_metadata?.full_name ||
+      email.split("@")[0] ||
+      "عميل دار النخيل",
+    phone: extra.phone || authUser?.user_metadata?.phone || "",
+    city: extra.city || authUser?.user_metadata?.city || "الدمام",
+    address: extra.address || authUser?.user_metadata?.address || "",
+    role: extra.role || (isDefaultAdmin ? "admin" : "customer"),
+  };
+}
+
+function getDemoUsers() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DEMO_USERS_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadUserProfile = useCallback(async (authUser) => {
+    if (!authUser) {
+      setProfile(null);
+      return null;
+    }
+    if (!isSupabaseConfigured || !supabase) {
+      const demoProf = buildFallbackProfile(authUser);
+      setProfile(demoProf);
+      return demoProf;
+    }
+    try {
+      const { data: existingProfile, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", authUser.id)
+        .maybeSingle();
+
+      if (!error && existingProfile) {
+        setProfile(existingProfile);
+        return existingProfile;
+      }
+
+      const fallbackProfile = buildFallbackProfile(authUser);
+      const { data: createdProfile } = await supabase
+        .from("profiles")
+        .upsert([fallbackProfile])
+        .select()
+        .maybeSingle();
+
+      const resolved = createdProfile || fallbackProfile;
+      setProfile(resolved);
+      return resolved;
+    } catch {
+      const fallback = buildFallbackProfile(authUser);
+      setProfile(fallback);
+      return fallback;
+    }
+  }, []);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function initAuth() {
+      if (!isSupabaseConfigured || !supabase) {
+        try {
+          const savedSession = JSON.parse(
+            localStorage.getItem(DEMO_SESSION_KEY) || "null",
+          );
+          if (savedSession?.user && savedSession?.profile && isMounted) {
+            setUser(savedSession.user);
+            setProfile(savedSession.profile);
+          }
+        } catch {
+          // تجاهل
+        } finally {
+          if (isMounted) setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!isMounted) return;
+        const currentUser = session?.user ?? null;
+        setUser(currentUser);
+        if (currentUser) {
+          await loadUserProfile(currentUser);
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+
+    initAuth();
+
+    if (!isSupabaseConfigured || !supabase) {
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!isMounted) return;
+      const nextUser = session?.user ?? null;
+      setUser(nextUser);
+      if (nextUser) {
+        loadUserProfile(nextUser);
+      } else {
+        setProfile(null);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      subscription?.unsubscribe();
+    };
+  }, [loadUserProfile]);
+
+  const signIn = useCallback(
+    async (emailOrPayload, passwordArg) => {
+      const email =
+        typeof emailOrPayload === "object"
+          ? String(emailOrPayload.email || "").trim()
+          : String(emailOrPayload || "").trim();
+      const password =
+        typeof emailOrPayload === "object"
+          ? String(emailOrPayload.password || "")
+          : String(passwordArg || "");
+
+      if (!email || !password) {
+        throw new Error("يرجى إدخال البريد الإلكتروني وكلمة المرور.");
+      }
+
+      if (!isSupabaseConfigured || !supabase) {
+        const users = getDemoUsers();
+        const existing = users.find(
+          (u) => u.email.toLowerCase() === email.toLowerCase(),
+        );
+        const uid = `demo-${Math.random().toString(36).slice(2, 10)}`;
+        const demoUser = existing
+          ? { id: existing.id, email: existing.email }
+          : { id: uid, email };
+        const demoProfile = existing
+          ? buildFallbackProfile(demoUser, existing)
+          : buildFallbackProfile(demoUser);
+
+        if (!existing) {
+          localStorage.setItem(
+            DEMO_USERS_KEY,
+            JSON.stringify([{ ...demoProfile, password }, ...users]),
+          );
+        }
+        setUser(demoUser);
+        setProfile(demoProfile);
+        localStorage.setItem(
+          DEMO_SESSION_KEY,
+          JSON.stringify({ user: demoUser, profile: demoProfile }),
+        );
+        return { user: demoUser, profile: demoProfile };
+      }
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (error) throw new Error(error.message);
+      const loadedProfile = await loadUserProfile(data.user);
+      return { user: data.user, profile: loadedProfile };
+    },
+    [loadUserProfile],
+  );
+
+  const signUp = useCallback(async (payload) => {
+    const email = String(payload.email || "").trim();
+    const password = String(payload.password || "");
+    const fullName = String(payload.fullName || payload.full_name || "").trim();
+    const phone = String(payload.phone || "").trim();
+    const city = String(payload.city || "الدمام").trim();
+    const address = String(payload.address || "").trim();
+
+    if (!email || !password) {
+      throw new Error("يرجى إدخال البريد الإلكتروني وكلمة المرور.");
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      const users = getDemoUsers();
+      if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
+        throw new Error("هذا البريد الإلكتروني مسجّل مسبقاً.");
+      }
+      const demoUser = {
+        id: `demo-${Math.random().toString(36).slice(2, 10)}`,
+        email,
+      };
+      const demoProfile = buildFallbackProfile(demoUser, {
+        fullName,
+        phone,
+        city,
+        address,
+      });
+      localStorage.setItem(
+        DEMO_USERS_KEY,
+        JSON.stringify([{ ...demoProfile, password }, ...users]),
+      );
+      setUser(demoUser);
+      setProfile(demoProfile);
+      localStorage.setItem(
+        DEMO_SESSION_KEY,
+        JSON.stringify({ user: demoUser, profile: demoProfile }),
+      );
+      return { user: demoUser, profile: demoProfile };
+    }
+
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { full_name: fullName, phone, city, address } },
+    });
+    if (error) throw new Error(error.message);
+
+    if (data?.user) {
+      const newProfile = buildFallbackProfile(data.user, {
+        fullName,
+        phone,
+        city,
+        address,
+      });
+      await supabase.from("profiles").upsert([newProfile]);
+      setUser(data.user);
+      setProfile(newProfile);
+    }
+    return data;
+  }, []);
+
+  const updateProfile = useCallback(
+    async (updates) => {
+      if (!user) return null;
+      const merged = {
+        ...(profile || buildFallbackProfile(user)),
+        ...updates,
+        id: user.id,
+        email: user.email,
+      };
+
+      if (!isSupabaseConfigured || !supabase) {
+        setProfile(merged);
+        localStorage.setItem(
+          DEMO_SESSION_KEY,
+          JSON.stringify({ user, profile: merged }),
+        );
+        const users = getDemoUsers().map((u) =>
+          u.id === user.id ? { ...u, ...merged } : u,
+        );
+        localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
+        return merged;
+      }
+
+      const { data, error } = await supabase
+        .from("profiles")
+        .upsert([merged])
+        .select()
+        .single();
+      if (error) throw new Error(error.message);
+      setProfile(data);
+      return data;
+    },
+    [user, profile],
+  );
+
+  const signOut = useCallback(async () => {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut();
+    }
+    localStorage.removeItem(DEMO_SESSION_KEY);
+    setUser(null);
+    setProfile(null);
+  }, []);
+
+  const isAdmin = profile?.role === "admin";
+
+  const value = useMemo(
+    () => ({
+      user,
+      profile,
+      isAdmin,
+      loading,
+      signIn,
+      signUp,
+      updateProfile,
+      signOut,
+    }),
+    [user, profile, isAdmin, loading, signIn, signUp, updateProfile, signOut],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+// AuthProvider and useAuth intentionally live together to keep the context implementation colocated.
+// eslint-disable-next-line react-refresh/only-export-components
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error("useAuth must be used within an AuthProvider");
+  }
+  return context;
+}

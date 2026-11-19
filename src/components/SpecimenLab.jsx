@@ -1,0 +1,388 @@
+import { useState } from "react";
+import {
+  Type,
+  Palette,
+  RotateCcw,
+  Send,
+  Bookmark,
+  ShoppingBag,
+  Check,
+} from "lucide-react";
+import { FONTS, PRESET_TEXTS } from "../data/catalog.js";
+import { renderWithTahmir } from "../utils/diacritics.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { useCart } from "../context/CartContext.jsx";
+import { useLanguage } from "../context/LanguageContext.jsx";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { calculateCustomItemPrice, formatPrice } from "../utils/pricing.js";
+
+function generateSpecimenId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return `sp-${crypto.randomUUID()}`;
+  }
+  return `sp-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function getCurrentTimestamp() {
+  return new Date().toISOString();
+}
+
+export default function SpecimenLab({
+  onSendToCommission = () => {},
+  onRequireAuth = () => {},
+  loadedSpecimen = null,
+}) {
+  const { user } = useAuth();
+  const { addItem } = useCart();
+  const { t, lang } = useLanguage();
+
+  const [selectedFontId, setSelectedFontId] = useState(
+    () => loadedSpecimen?.font_id || "amiri",
+  );
+  const [text, setText] = useState(
+    () => loadedSpecimen?.text_content || PRESET_TEXTS[0].text,
+  );
+  const [fontSize, setFontSize] = useState(
+    () => loadedSpecimen?.font_size || 44,
+  );
+  const [tahmirEnabled, setTahmirEnabled] = useState(
+    () => loadedSpecimen?.tahmir_enabled ?? true,
+  );
+  const [darkPaper, setDarkPaper] = useState(() =>
+    Boolean(loadedSpecimen?.dark_paper),
+  );
+
+  const [saving, setSaving] = useState(false);
+  const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  const activeFont = FONTS.find((f) => f.id === selectedFontId) || FONTS[0];
+
+  const labItemPrice = calculateCustomItemPrice({
+    basePrice: 260,
+    sizeId: "50x70",
+    frameId: "walnut",
+    paperId: "cotton",
+    tahmir: tahmirEnabled,
+  });
+
+  const handleReset = () => {
+    setSelectedFontId("amiri");
+    setText(PRESET_TEXTS[0].text);
+    setFontSize(44);
+    setTahmirEnabled(true);
+    setDarkPaper(false);
+    setSaveError("");
+  };
+
+  const handleSaveToAccount = async () => {
+    if (!user) {
+      onRequireAuth("login");
+      return;
+    }
+
+    const cleanText = text.trim();
+    if (!cleanText) {
+      setSaveError(
+        lang === "en"
+          ? "Please enter text before saving."
+          : "يرجى كتابة نص أولاً قبل الحفظ.",
+      );
+      return;
+    }
+
+    setSaving(true);
+    setSaveError("");
+
+    const record = {
+      user_id: user.id,
+      title: cleanText.slice(0, 30),
+      font_id: activeFont.id,
+      font_name: activeFont.name,
+      text_content: cleanText,
+      font_size: fontSize,
+      tahmir_enabled: tahmirEnabled,
+      dark_paper: darkPaper,
+      created_at: getCurrentTimestamp(),
+    };
+
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase
+          .from("saved_specimens")
+          .insert([record]);
+        if (error) throw new Error(error.message);
+      } else {
+        const existing = JSON.parse(
+          localStorage.getItem("dar_alnakheel_demo_specimens") || "[]",
+        );
+        localStorage.setItem(
+          "dar_alnakheel_demo_specimens",
+          JSON.stringify([
+            { id: generateSpecimenId(), ...record },
+            ...existing,
+          ]),
+        );
+      }
+
+      setSavedSuccess(true);
+      setTimeout(() => setSavedSuccess(false), 3000);
+    } catch (err) {
+      setSaveError(
+        err.message ||
+          (lang === "en"
+            ? "Failed to save design, please try again."
+            : "تعذر حفظ التصميم، حاول مرة أخرى."),
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleOrderFromLab = () => {
+    const cleanText = text.trim();
+    if (!cleanText) {
+      setSaveError(
+        lang === "en"
+          ? "Please enter text before adding to cart."
+          : "يرجى كتابة النص المطلوب طباعته قبل الإضافة للسلة.",
+      );
+      return;
+    }
+    setSaveError("");
+
+    addItem({
+      title:
+        lang === "en"
+          ? "Custom Calligraphic Print from Lab"
+          : "لوحة خطية مخصصة من المختبر",
+      font: lang === "en" ? activeFont.latinName : activeFont.name,
+      sizeLabel: lang === "en" ? "Medium (50 × 70 cm)" : "متوسط (50 × 70 سم)",
+      frameLabel: lang === "en" ? "Natural Walnut Frame" : "إطار خشب جوز طبيعي",
+      paperLabel:
+        lang === "en" ? "Ivory Cotton 320gsm" : "ورق قطني عاجي 320 جم",
+      customText: cleanText,
+      unitPrice: labItemPrice,
+    });
+  };
+
+  return (
+    <section id="lab" className="border-b border-[#14261E]/15 py-16 lg:py-24">
+      <div className="mx-auto max-w-6xl px-6">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#14261E]/15 pb-8 md:flex-row md:items-end">
+          <div>
+            <h2 className="font-amiri text-3xl font-bold text-[#14261E] sm:text-4xl">
+              {t("labTitle")}
+            </h2>
+            <p className="mt-2 max-w-2xl text-sm text-[#14261E]/75 sm:text-base">
+              {t("labDesc")}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex items-center gap-1.5 self-start border border-[#14261E]/25 px-3.5 py-2 text-xs font-medium transition-colors hover:border-[#14261E]"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>{t("reset")}</span>
+          </button>
+        </div>
+
+        {/* شريط اختيار الخطوط */}
+        <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
+          {FONTS.map((font) => {
+            const isSelected = font.id === selectedFontId;
+            return (
+              <button
+                key={font.id}
+                type="button"
+                onClick={() => setSelectedFontId(font.id)}
+                className={`border p-5 text-start transition-all ${
+                  isSelected
+                    ? "border-[#14261E] bg-[#14261E] text-[#FBF9F5]"
+                    : "border-[#14261E]/20 bg-white/60 text-[#14261E] hover:border-[#14261E]"
+                }`}
+              >
+                <div className="flex items-center justify-between text-xs opacity-75">
+                  <span>{font.category}</span>
+                  <span>{font.latinName}</span>
+                </div>
+                <div className={`${font.className} mt-2 text-2xl font-bold`}>
+                  {lang === "en" ? font.latinName : font.name}
+                </div>
+                <p className="mt-2 text-xs leading-relaxed opacity-80">
+                  {font.description}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* أدوات التحكم في المختبر */}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border border-[#14261E]/20 bg-white/70 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-[#14261E]/70">
+              {t("presetsLabel")}
+            </span>
+            {PRESET_TEXTS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => {
+                  setText(preset.text);
+                  setSaveError("");
+                }}
+                className="border border-[#14261E]/20 px-2.5 py-1 text-xs transition-colors hover:bg-[#14261E] hover:text-[#FBF9F5]"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-5">
+            <label className="flex items-center gap-2 text-xs font-medium">
+              <Type className="h-4 w-4 text-[#9E2A2B]" />
+              <span>
+                {t("sizeLabel")}: {fontSize}px
+              </span>
+              <input
+                type="range"
+                min="24"
+                max="72"
+                value={fontSize}
+                onChange={(e) => setFontSize(Number(e.target.value))}
+                className="w-24 accent-[#9E2A2B]"
+              />
+            </label>
+
+            <button
+              type="button"
+              onClick={() => setTahmirEnabled((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 border px-3 py-1.5 text-xs font-medium transition-colors ${
+                tahmirEnabled
+                  ? "border-[#9E2A2B] bg-[#9E2A2B] text-[#FBF9F5]"
+                  : "border-[#14261E]/25 text-[#14261E]"
+              }`}
+            >
+              <span className="h-2 w-2 rounded-full bg-current" />
+              <span>{t("tahmirBtn")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDarkPaper((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 border border-[#14261E]/25 px-3 py-1.5 text-xs font-medium transition-colors hover:border-[#14261E]"
+            >
+              <Palette className="h-3.5 w-3.5" />
+              <span>{darkPaper ? t("lightPaperBtn") : t("darkPaperBtn")}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* منصة المعاينة الحية */}
+        <div
+          className={`mt-4 border border-[#14261E] p-8 transition-colors sm:p-12 ${
+            darkPaper
+              ? "bg-[#14261E] text-[#FBF9F5]"
+              : "bg-[#FBF9F5] text-[#14261E]"
+          }`}
+        >
+          <div className="mb-4 flex items-center justify-between text-xs opacity-60">
+            <span>
+              {t("activeFontLabel")}:{" "}
+              {lang === "en" ? activeFont.latinName : activeFont.name}
+            </span>
+            <span>{t("labHint")}</span>
+          </div>
+
+          <div
+            dir="rtl"
+            style={{ fontSize: `${fontSize}px`, lineHeight: 1.85 }}
+            className={`${activeFont.className} min-h-[160px] break-words text-center`}
+          >
+            {renderWithTahmir(text, tahmirEnabled)}
+          </div>
+
+          <div className="mt-8 border-t border-current/15 pt-4">
+            <label htmlFor="specimen-input" className="sr-only">
+              {t("labPlaceholder")}
+            </label>
+            <input
+              id="specimen-input"
+              type="text"
+              dir="rtl"
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (saveError) setSaveError("");
+              }}
+              placeholder={t("labPlaceholder")}
+              className={`w-full border px-4 py-2.5 text-sm focus:outline-none ${
+                darkPaper
+                  ? "border-[#FBF9F5]/25 bg-[#FBF9F5]/5 text-[#FBF9F5] placeholder:text-[#FBF9F5]/40 focus:border-[#FBF9F5]"
+                  : "border-[#14261E]/25 bg-white text-[#14261E] placeholder:text-[#14261E]/40 focus:border-[#14261E]"
+              }`}
+            />
+          </div>
+
+          {saveError && (
+            <p className="mt-3 text-xs text-[#E06D6E]">{saveError}</p>
+          )}
+
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handleSaveToAccount}
+              disabled={saving}
+              className={`inline-flex items-center gap-1.5 border px-4 py-2.5 text-xs font-medium transition-colors ${
+                darkPaper
+                  ? "border-[#FBF9F5]/30 text-[#FBF9F5] hover:bg-[#FBF9F5] hover:text-[#14261E]"
+                  : "border-[#14261E]/30 text-[#14261E] hover:bg-[#14261E] hover:text-[#FBF9F5]"
+              }`}
+            >
+              {savedSuccess ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  <span>{t("savedToAccount")}</span>
+                </>
+              ) : (
+                <>
+                  <Bookmark className="h-3.5 w-3.5" />
+                  <span>{saving ? t("saving") : t("saveToAccount")}</span>
+                </>
+              )}
+            </button>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleOrderFromLab}
+                className="inline-flex items-center gap-2 border border-[#FBF9F5]/20 bg-[#14261E] px-4 py-2.5 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#9E2A2B]"
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                <span>
+                  {t("addToCart")} ({formatPrice(labItemPrice)})
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onSendToCommission({
+                    customText: text.trim(),
+                    font:
+                      lang === "en" ? activeFont.latinName : activeFont.name,
+                  })
+                }
+                className="inline-flex items-center gap-2 bg-[#9E2A2B] px-4 py-2.5 text-xs font-semibold text-[#FBF9F5] transition-opacity hover:opacity-90"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{t("adoptInCommission")}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

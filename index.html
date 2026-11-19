@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>دار النخيل للخط والطباعة — الدمام</title>
+    <script>
+      (function () {
+        try {
+          var savedLang = localStorage.getItem("dar_alnakheel_lang_v1");
+          var lang = savedLang === "en" ? "en" : "ar";
+          document.documentElement.lang = lang;
+          document.documentElement.dir = lang === "en" ? "ltr" : "rtl";
+
+          var savedTheme = localStorage.getItem("dar_alnakheel_theme_v1");
+          var prefersDark = window.matchMedia(
+            "(prefers-color-scheme: dark)",
+          ).matches;
+          if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
+            document.documentElement.classList.add("dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Aref+Ruqaa:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="antialiased selection:bg-[#9E2A2B] selection:text-[#FBF9F5]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
