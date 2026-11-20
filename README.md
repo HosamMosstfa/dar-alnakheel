@@ -7,7 +7,7 @@
 *An interactive artisanal printshop & Arabic calligraphy studio bridging classical manuscript heritage with contemporary fine printing.*
 
 [![React](https://img.shields.io/badge/React-19-14261E?style=flat-square&logo=react)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-6-9E2A2B?style=flat-square&logo=vite)](https://vitejs.dev/)
+[![Vite](https://img.shields.io/badge/Vite-8-9E2A2B?style=flat-square&logo=vite)](https://vite.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-14261E?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
 [![Supabase](https://img.shields.io/badge/Supabase-Backend-C59B27?style=flat-square&logo=supabase)](https://supabase.com/)
 

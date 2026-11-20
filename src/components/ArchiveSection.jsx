@@ -26,12 +26,7 @@ export default function ArchiveSection({ onSelectArtwork }) {
       })
       .catch((error) => {
         if (active) {
-          setLoadError(
-            error?.message ||
-              (lang === "en"
-                ? "Unable to load the collection."
-                : "تعذر تحميل الأعمال."),
-          );
+          setLoadError(error?.message || "collection-load-failed");
         }
       })
       .finally(() => {
@@ -40,7 +35,7 @@ export default function ArchiveSection({ onSelectArtwork }) {
     return () => {
       active = false;
     };
-  }, [lang]);
+  }, []);
 
   const filteredArtworks =
     activeCategory === "الكل"
@@ -92,7 +87,11 @@ export default function ArchiveSection({ onSelectArtwork }) {
           </div>
         ) : loadError ? (
           <div className="mt-10 border border-[#9E2A2B]/25 bg-[#9E2A2B]/5 p-8 text-center text-sm text-[#9E2A2B]">
-            {loadError}
+            {loadError === "collection-load-failed"
+              ? lang === "en"
+                ? "Unable to load the collection."
+                : "تعذر تحميل الأعمال."
+              : loadError}
           </div>
         ) : filteredArtworks.length === 0 ? (
           <div className="mt-10 border border-[#14261E]/15 bg-white/70 p-10 text-center text-sm text-[#14261E]/65">
@@ -102,12 +101,12 @@ export default function ArchiveSection({ onSelectArtwork }) {
           </div>
         ) : (
           <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2">
-            {filteredArtworks.map((artwork) => (
+            {filteredArtworks.map((artwork, index) => (
               <article
                 key={artwork.id}
                 onClick={() => onSelectArtwork(artwork)}
                 style={{
-                  animationDelay: `${Math.min(filteredArtworks.indexOf(artwork) * 70, 280)}ms`,
+                  animationDelay: `${Math.min(index * 70, 280)}ms`,
                 }}
                 className="stagger-card letterpress-card group cursor-pointer border border-[#14261E]/20 bg-white p-5 sm:p-7"
               >

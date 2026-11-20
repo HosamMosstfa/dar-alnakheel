@@ -12,6 +12,7 @@ import {
 import { useCart } from "../context/CartContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import { formatPrice } from "../utils/pricing.js";
 import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
 import {
@@ -54,6 +55,7 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
   } = useCart();
   const { user, profile } = useAuth();
   const { t, lang, isRTL } = useLanguage();
+  const { confirmAction } = useToast();
 
   const [step, setStep] = useState("cart");
   const [shippingCity, setShippingCity] = useState(
@@ -123,6 +125,16 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
           ? "Your cart is empty."
           : "السلة فارغة.",
       );
+      return;
+    }
+    if (
+      !(await confirmAction(
+        t("confirmPlaceOrder", {
+          total: formatPrice(totals.totalAmount, lang),
+        }),
+        { confirmLabel: t("confirmAndPay") },
+      ))
+    ) {
       return;
     }
     setSubmitting(true);
@@ -328,7 +340,19 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                     </div>
                     <button
                       type="button"
-                      onClick={() => removeItem(item.id)}
+                      onClick={async () => {
+                        if (
+                          await confirmAction(
+                            t("confirmRemoveCartItem", { title: item.title }),
+                            {
+                              confirmLabel: t("remove"),
+                              variant: "danger",
+                            },
+                          )
+                        ) {
+                          removeItem(item.id);
+                        }
+                      }}
                       className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#14261E]/10 text-[#14261E]/45 hover:border-[#9E2A2B]/30 hover:bg-[#9E2A2B]/5 hover:text-[#9E2A2B]"
                       aria-label={lang === "en" ? "Remove item" : "حذف العنصر"}
                     >

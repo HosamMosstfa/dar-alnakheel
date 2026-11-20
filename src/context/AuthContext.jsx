@@ -7,10 +7,13 @@ import {
   useCallback,
 } from "react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { useToast } from "./ToastContext.jsx";
 
 const AuthContext = createContext(null);
 const DEMO_SESSION_KEY = "dar_alnakheel_demo_session_v1";
 const DEMO_USERS_KEY = "dar_alnakheel_demo_users_v1";
+const DEMO_ORDERS_KEY = "dar_alnakheel_demo_orders";
+const DEMO_SPECIMENS_KEY = "dar_alnakheel_demo_specimens";
 
 function buildFallbackProfile(authUser, extra = {}) {
   const email = String(authUser?.email || extra.email || "").trim();
@@ -44,6 +47,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const { showToast } = useToast();
 
   const loadUserProfile = useCallback(async (authUser) => {
     if (!authUser) {
@@ -62,27 +66,32 @@ export function AuthProvider({ children }) {
         .eq("id", authUser.id)
         .maybeSingle();
 
-      if (!error && existingProfile) {
+      if (error) throw new Error(error.message);
+      if (existingProfile) {
         setProfile(existingProfile);
         return existingProfile;
       }
 
       const fallbackProfile = buildFallbackProfile(authUser);
-      const { data: createdProfile } = await supabase
+      const { data: createdProfile, error: createError } = await supabase
         .from("profiles")
         .upsert([fallbackProfile])
         .select()
         .maybeSingle();
+      if (createError) throw new Error(createError.message);
+      if (!createdProfile) {
+        throw new Error("Could not load or create the account profile.");
+      }
 
-      const resolved = createdProfile || fallbackProfile;
-      setProfile(resolved);
-      return resolved;
-    } catch {
+      setProfile(createdProfile);
+      return createdProfile;
+    } catch (error) {
       const fallback = buildFallbackProfile(authUser);
       setProfile(fallback);
+      showToast(error?.message || "تعذر تحميل بيانات الحساب.", "error");
       return fallback;
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
     let isMounted = true;
@@ -106,9 +115,9 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+        const { data, error } = await supabase.auth.getSession();
+        if (error) throw new Error(error.message);
+        const session = data?.session;
         if (!isMounted) return;
         const currentUser = session?.user ?? null;
         setUser(currentUser);
@@ -120,7 +129,11 @@ export function AuthProvider({ children }) {
       }
     }
 
-    initAuth();
+    initAuth().catch((error) => {
+      if (isMounted) {
+        showToast(error?.message || "تعذر استعادة جلسة تسجيل الدخول.", "error");
+      }
+    });
 
     if (!isSupabaseConfigured || !supabase) {
       return () => {
@@ -145,7 +158,7 @@ export function AuthProvider({ children }) {
       isMounted = false;
       subscription?.unsubscribe();
     };
-  }, [loadUserProfile]);
+  }, [loadUserProfile, showToast]);
 
   const signIn = useCallback(
     async (emailOrPayload, passwordArg) => {
@@ -273,9 +286,15 @@ export function AuthProvider({ children }) {
   const updateProfile = useCallback(
     async (updates) => {
       if (!user) return null;
+      const editableUpdates = {};
+      ["full_name", "phone", "city", "address"].forEach((field) => {
+        if (Object.hasOwn(updates, field)) {
+          editableUpdates[field] = updates[field];
+        }
+      });
       const merged = {
         ...(profile || buildFallbackProfile(user)),
-        ...updates,
+        ...editableUpdates,
         id: user.id,
         email: user.email,
       };
@@ -290,24 +309,95 @@ export function AuthProvider({ children }) {
           u.id === user.id ? { ...u, ...merged } : u,
         );
         localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(users));
+        const savedOrders = JSON.parse(
+          localStorage.getItem(DEMO_ORDERS_KEY) || "[]",
+        );
+        if (Array.isArray(savedOrders)) {
+          localStorage.setItem(
+            DEMO_ORDERS_KEY,
+            JSON.stringify(
+              savedOrders.map((order) =>
+                order.user_id === user.id ||
+                order.customer_email === user.email
+                  ? {
+                      ...order,
+                      customer_name: merged.full_name,
+                      customer_email: user.email,
+                      customer_phone: merged.phone,
+                      shipping_city: merged.city,
+                      shipping_address: merged.address,
+                    }
+                  : order,
+              ),
+            ),
+          );
+        }
         return merged;
       }
 
       const { data, error } = await supabase
-        .from("profiles")
-        .upsert([merged])
-        .select()
+        .rpc("update_own_profile_and_orders", {
+          p_full_name: merged.full_name,
+          p_phone: merged.phone,
+          p_city: merged.city,
+          p_address: merged.address,
+        })
         .single();
       if (error) throw new Error(error.message);
+      if (!data) throw new Error("Profile update returned no data.");
       setProfile(data);
       return data;
     },
     [user, profile],
   );
 
+  const deleteAccount = useCallback(async () => {
+    if (!user) return;
+
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.rpc("delete_own_account");
+      if (error) throw new Error(error.message);
+      const { error: signOutError } = await supabase.auth.signOut({
+        scope: "local",
+      });
+      if (signOutError) throw new Error(signOutError.message);
+    } else {
+      localStorage.setItem(
+        DEMO_USERS_KEY,
+        JSON.stringify(
+          getDemoUsers().filter((savedUser) => savedUser.id !== user.id),
+        ),
+      );
+      [DEMO_ORDERS_KEY, DEMO_SPECIMENS_KEY].forEach((key) => {
+        try {
+          const records = JSON.parse(localStorage.getItem(key) || "[]");
+          if (Array.isArray(records)) {
+            localStorage.setItem(
+              key,
+              JSON.stringify(
+                records.filter(
+                  (record) =>
+                    record.user_id !== user.id &&
+                    record.customer_email !== user.email,
+                ),
+              ),
+            );
+          }
+        } catch {
+          localStorage.removeItem(key);
+        }
+      });
+    }
+
+    localStorage.removeItem(DEMO_SESSION_KEY);
+    setUser(null);
+    setProfile(null);
+  }, [user]);
+
   const signOut = useCallback(async () => {
     if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw new Error(error.message);
     }
     localStorage.removeItem(DEMO_SESSION_KEY);
     setUser(null);
@@ -325,9 +415,20 @@ export function AuthProvider({ children }) {
       signIn,
       signUp,
       updateProfile,
+      deleteAccount,
       signOut,
     }),
-    [user, profile, isAdmin, loading, signIn, signUp, updateProfile, signOut],
+    [
+      user,
+      profile,
+      isAdmin,
+      loading,
+      signIn,
+      signUp,
+      updateProfile,
+      deleteAccount,
+      signOut,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

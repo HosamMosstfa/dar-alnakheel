@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ShoppingBag, X } from "lucide-react";
+import { ShoppingBag, X } from "lucide-react";
 import { useCart } from "../context/CartContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -20,7 +20,6 @@ export default function ArtworkModal({ artwork, onClose }) {
   const [frameId, setFrameId] = useState("walnut");
   const [paperId, setPaperId] = useState("cotton");
   const [tahmir, setTahmir] = useState(true);
-  const [added, setAdded] = useState(false);
 
   useEffect(() => {
     if (!artwork) return undefined;
@@ -56,7 +55,6 @@ export default function ArtworkModal({ artwork, onClose }) {
       unitPrice: price,
       quantity: 1,
     });
-    setAdded(true);
     showToast(
       lang === "en"
         ? "Your customized artwork was added"
@@ -158,14 +156,9 @@ export default function ArtworkModal({ artwork, onClose }) {
                 onClick={handleAdd}
                 className="mt-4 flex w-full items-center justify-center gap-2 bg-[#14261E] px-5 py-3 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#9E2A2B]"
               >
-                {added ? <Check className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
-                <span>{added ? (lang === "en" ? "Added — View Cart" : "تمت الإضافة — عرض السلة") : t("addToCart")}</span>
+                <ShoppingBag className="h-4 w-4" />
+                <span>{t("addToCart")}</span>
               </button>
-              {added && (
-                <button type="button" onClick={() => setIsOpen(true)} className="mt-2 w-full border border-[#14261E] py-2.5 text-xs font-semibold">
-                  {t("cart")}
-                </button>
-              )}
             </div>
           </div>
         </div>

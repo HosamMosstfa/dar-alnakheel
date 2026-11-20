@@ -41,7 +41,7 @@ const SIZE_OPTIONS = [
 export default function CommissionForm({ prefillData = null }) {
   const { t, lang } = useLanguage();
   const { user, profile } = useAuth();
-  const { showToast } = useToast();
+  const { showToast, confirmAction } = useToast();
 
   const [formData, setFormData] = useState(() => {
     let draft = null;
@@ -87,7 +87,15 @@ export default function CommissionForm({ prefillData = null }) {
     }
   };
 
-  const handleReset = () => {
+  const handleReset = async () => {
+    if (
+      !(await confirmAction(t("confirmResetCommission"), {
+        confirmLabel: t("reset"),
+        variant: "danger",
+      }))
+    ) {
+      return;
+    }
     setFormData({
       name: profile?.full_name || "",
       email: profile?.email || "",
@@ -255,6 +263,14 @@ export default function CommissionForm({ prefillData = null }) {
         });
         return;
       }
+    }
+
+    if (
+      !(await confirmAction(t("confirmCommissionSubmit"), {
+        confirmLabel: t("sendViaEmailJs"),
+      }))
+    ) {
+      return;
     }
 
     setStatus({

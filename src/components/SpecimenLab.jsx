@@ -42,7 +42,7 @@ export default function SpecimenLab({
   const { user } = useAuth();
   const { addItem, setIsOpen } = useCart();
   const { t, lang } = useLanguage();
-  const { showToast } = useToast();
+  const { showToast, confirmAction } = useToast();
 
   const [selectedFontId, setSelectedFontId] = useState(
     () => loadedSpecimen?.font_id || "amiri",
@@ -86,7 +86,15 @@ export default function SpecimenLab({
     tahmir: tahmirEnabled,
   });
 
-  const handleReset = () => {
+  const handleReset = async () => {
+    if (
+      !(await confirmAction(t("confirmResetLab"), {
+        confirmLabel: t("reset"),
+        variant: "danger",
+      }))
+    ) {
+      return;
+    }
     setSelectedFontId("amiri");
     setText(PRESET_TEXTS[0].text);
     setFontSize(44);

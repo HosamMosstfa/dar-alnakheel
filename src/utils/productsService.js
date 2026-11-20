@@ -27,16 +27,13 @@ export async function fetchProducts({ includeInactive = false } = {}) {
       .from("products")
       .select("*")
       .order("created_at", { ascending: false });
-    if (!error && Array.isArray(data) && data.length > 0) {
-      list = data.map((row) => ({
-        ...row,
-        basePrice: Number(row.base_price ?? row.basePrice ?? 280),
-        fontClass: row.font_class ?? row.fontClass ?? "font-amiri",
-        isActive: row.is_active ?? row.isActive ?? true,
-      }));
-    } else {
-      list = getLocalProducts();
-    }
+    if (error) throw new Error(error.message);
+    list = (data || []).map((row) => ({
+      ...row,
+      basePrice: Number(row.base_price ?? row.basePrice ?? 280),
+      fontClass: row.font_class ?? row.fontClass ?? "font-amiri",
+      isActive: row.is_active ?? row.isActive ?? true,
+    }));
   } else {
     list = getLocalProducts();
   }

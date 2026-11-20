@@ -20,6 +20,14 @@ import InvoiceModal from "./InvoiceModal.jsx";
 
 const DEMO_SPECIMENS_KEY = "dar_alnakheel_demo_specimens";
 
+function sortOrdersNewestFirst(orders) {
+  return [...orders].sort(
+    (a, b) =>
+      (Date.parse(b.created_at || "") || 0) -
+      (Date.parse(a.created_at || "") || 0),
+  );
+}
+
 const TIMELINE_STEPS = [
   { key: "pending_review", step: 1, ar: "مراجعة النص", en: "Review" },
   { key: "in_production", step: 2, ar: "التخطيط والطباعة", en: "Calligraphy" },
@@ -31,9 +39,9 @@ export default function CustomerDashboard({
   onBackToStore,
   onLoadSpecimenToLab,
 }) {
-  const { user, profile, updateProfile } = useAuth();
+  const { user, profile, updateProfile, deleteAccount } = useAuth();
   const { t, lang, isRTL } = useLanguage();
-  const { showToast } = useToast();
+  const { showToast, confirmAction } = useToast();
 
   const [activeTab, setActiveTab] = useState("orders");
   const [orders, setOrders] = useState([]);
@@ -45,6 +53,7 @@ export default function CustomerDashboard({
   const [city, setCity] = useState(() => profile?.city || "الدمام");
   const [address, setAddress] = useState(() => profile?.address || "");
   const [savingProfile, setSavingProfile] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [loadError, setLoadError] = useState("");
 
@@ -71,6 +80,10 @@ export default function CustomerDashboard({
             .eq("user_id", user.id)
             .order("created_at", { ascending: false }),
         ]);
+        if (ordersRes.error) throw new Error(ordersRes.error.message);
+        if (active && specimensRes.error) {
+          showToast(specimensRes.error.message, "error");
+        }
         if (active) {
           let localOrders = [];
           try {
@@ -91,13 +104,13 @@ export default function CustomerDashboard({
           const remoteKeys = new Set(
             remoteOrders.map((order) => order.order_number),
           );
-          setOrders([
+          setOrders(sortOrdersNewestFirst([
             ...remoteOrders,
             ...localOrders.filter(
               (order) => !remoteKeys.has(order.order_number),
             ),
-          ]);
-          setSpecimens(specimensRes.data || []);
+          ]));
+          setSpecimens(specimensRes.error ? [] : specimensRes.data || []);
         }
       } else {
         let allOrders = [];
@@ -119,11 +132,11 @@ export default function CustomerDashboard({
           allSpecs = [];
         }
         if (active) {
-          setOrders(
+          setOrders(sortOrdersNewestFirst(
             allOrders.filter(
               (o) => o.user_id === user.id || o.customer_email === user.email,
             ),
-          );
+          ));
           setSpecimens(
             allSpecs.filter((s) => !s.user_id || s.user_id === user.id),
           );
@@ -131,10 +144,7 @@ export default function CustomerDashboard({
       }
       } catch (error) {
         if (active) {
-          setLoadError(
-            error?.message ||
-              (lang === "en" ? "Could not load account data." : "تعذر تحميل بيانات الحساب."),
-          );
+          setLoadError(error?.message || "account-load-failed");
         }
       } finally {
         if (active) setLoadingData(false);
@@ -144,10 +154,17 @@ export default function CustomerDashboard({
     return () => {
       active = false;
     };
-  }, [user, lang]);
+  }, [user, showToast]);
 
   const handleDeleteSpecimen = async (id) => {
-    if (!window.confirm(lang === "en" ? "Delete this saved draft?" : "هل تريد حذف هذه المسودة؟")) return;
+    if (
+      !(await confirmAction(t("confirmDeleteDraft"), {
+        confirmLabel: t("delete"),
+        variant: "danger",
+      }))
+    ) {
+      return;
+    }
     try {
       if (isSupabaseConfigured && supabase) {
         const { error } = await supabase.from("saved_specimens").delete().eq("id", id);
@@ -178,17 +195,53 @@ export default function CustomerDashboard({
     e.preventDefault();
     setSavingProfile(true);
     try {
-      await updateProfile({
+      const updatedProfile = await updateProfile({
         full_name: fullName.trim(),
         phone: phone.trim(),
         city: city.trim(),
         address: address.trim(),
       });
+      if (updatedProfile) {
+        const orderProfile = {
+          customer_name: updatedProfile.full_name,
+          customer_email: updatedProfile.email,
+          customer_phone: updatedProfile.phone,
+          shipping_city: updatedProfile.city,
+          shipping_address: updatedProfile.address,
+        };
+        setOrders((previous) =>
+          previous.map((order) => ({ ...order, ...orderProfile })),
+        );
+        setSelectedInvoiceOrder((previous) =>
+          previous ? { ...previous, ...orderProfile } : previous,
+        );
+      }
       showToast(lang === "en" ? "Profile updated" : "تم حفظ التعديلات بنجاح");
     } catch (err) {
       showToast(err.message, "error");
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (
+      !(await confirmAction(t("deleteAccountConfirm"), {
+        confirmLabel: t("deleteAccount"),
+        variant: "danger",
+      }))
+    ) {
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await deleteAccount();
+      showToast(t("accountDeleted"));
+      onBackToStore();
+    } catch (error) {
+      showToast(error.message || t("deleteAccountError"), "error");
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -262,7 +315,11 @@ export default function CustomerDashboard({
             <div className="h-36 animate-pulse border border-[#14261E]/15 bg-white/60" />
           ) : loadError ? (
             <div className="border border-[#9E2A2B]/25 bg-[#9E2A2B]/5 p-8 text-center text-sm text-[#9E2A2B]">
-              {loadError}
+              {loadError === "account-load-failed"
+                ? lang === "en"
+                  ? "Could not load account data."
+                  : "تعذر تحميل بيانات الحساب."
+                : loadError}
             </div>
           ) : orders.length === 0 ? (
             <div className="border border-[#14261E]/20 bg-white p-10 text-center text-sm text-[#14261E]/65">
@@ -474,14 +531,27 @@ export default function CustomerDashboard({
             />
           </div>
 
-          <button
-            type="submit"
-            disabled={savingProfile}
-            className="inline-flex items-center gap-2 bg-[#14261E] px-6 py-3 text-xs font-semibold text-[#FBF9F5] hover:bg-[#9E2A2B]"
-          >
-            <Save className="h-4 w-4" />
-            <span>{savingProfile ? "..." : t("saveChanges")}</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#14261E]/10 pt-4">
+            <button
+              type="submit"
+              disabled={savingProfile || deletingAccount}
+              className="inline-flex items-center gap-2 bg-[#14261E] px-6 py-3 text-xs font-semibold text-[#FBF9F5] hover:bg-[#9E2A2B] disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" />
+              <span>{savingProfile ? "..." : t("saveChanges")}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteAccount}
+              disabled={savingProfile || deletingAccount}
+              className="inline-flex items-center gap-2 border border-rose-700 px-4 py-3 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-700 hover:text-white disabled:opacity-60"
+            >
+              <Trash2 className="h-4 w-4" />
+              <span>
+                {deletingAccount ? t("deletingAccount") : t("deleteAccount")}
+              </span>
+            </button>
+          </div>
         </form>
       )}
 

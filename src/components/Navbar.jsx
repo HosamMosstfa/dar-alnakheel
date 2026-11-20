@@ -16,6 +16,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useCart } from "../context/CartContext.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 
 export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -24,6 +25,24 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
   const { itemCount, setIsOpen } = useCart();
   const { isDark, toggleTheme } = useTheme();
   const { toggleLanguage, t } = useLanguage();
+  const { showToast, confirmAction } = useToast();
+
+  const handleSignOut = async () => {
+    setMobileOpen(false);
+    if (
+      !(await confirmAction(t("confirmSignOut"), {
+        confirmLabel: t("signOut"),
+      }))
+    ) {
+      return;
+    }
+    try {
+      await signOut();
+      setCurrentView("store");
+    } catch (error) {
+      showToast(error.message || t("signOutError"), "error");
+    }
+  };
 
   useEffect(() => {
     if (currentView !== "store") {
@@ -176,11 +195,7 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
 
               <button
                 type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  signOut();
-                  setCurrentView("store");
-                }}
+                onClick={handleSignOut}
                 title={t("signOut")}
                 className="icon-button navbar-icon hidden h-10 w-10 text-[#14261E] xl:inline-flex"
               >
@@ -259,11 +274,7 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setMobileOpen(false);
-                  signOut();
-                  setCurrentView("store");
-                }}
+                onClick={handleSignOut}
                 className="min-h-11 border border-[#14261E]/20 bg-white px-3 text-xs font-semibold text-[#14261E]"
               >
                 {t("signOut")}

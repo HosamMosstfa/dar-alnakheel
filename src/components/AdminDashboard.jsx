@@ -73,10 +73,11 @@ const INPUT_SHELL_DIRTY =
 
 async function getOrdersList() {
   if (isSupabaseConfigured && supabase) {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("orders")
       .select("*")
       .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
     const remoteOrders = data || [];
     let localOrders;
     try {
@@ -105,7 +106,7 @@ async function getOrdersList() {
 
 export default function AdminDashboard({ onBackToStore }) {
   const { t, lang, isRTL } = useLanguage();
-  const { showToast } = useToast();
+  const { showToast, confirmAction } = useToast();
 
   const [activeTab, setActiveTab] = useState("orders");
   const [orders, setOrders] = useState([]);
@@ -115,6 +116,7 @@ export default function AdminDashboard({ onBackToStore }) {
   const [products, setProducts] = useState([]);
   const [editingProduct, setEditingProduct] = useState(null);
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT);
+  const [initialProductForm, setInitialProductForm] = useState(EMPTY_PRODUCT);
   const [showProductModal, setShowProductModal] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
@@ -187,9 +189,24 @@ export default function AdminDashboard({ onBackToStore }) {
     const resolved = resolveCalligraphyFont(
       product.fontClass || product.script,
     );
+    const nextProductForm = { ...product, fontClass: resolved.className };
     setEditingProduct(product);
-    setProductForm({ ...product, fontClass: resolved.className });
+    setProductForm(nextProductForm);
+    setInitialProductForm(nextProductForm);
     setShowProductModal(true);
+  };
+
+  const closeProductModal = async () => {
+    if (
+      JSON.stringify(productForm) !== JSON.stringify(initialProductForm) &&
+      !(await confirmAction(t("confirmDiscardProduct"), {
+        confirmLabel: t("discardChanges"),
+        variant: "danger",
+      }))
+    ) {
+      return;
+    }
+    setShowProductModal(false);
   };
 
   const handleSaveProduct = async (e) => {
@@ -313,6 +330,7 @@ export default function AdminDashboard({ onBackToStore }) {
             onClick={() => {
               setEditingProduct(null);
               setProductForm(EMPTY_PRODUCT);
+              setInitialProductForm(EMPTY_PRODUCT);
               setShowProductModal(true);
             }}
             className="inline-flex items-center gap-1.5 bg-[#9E2A2B] px-4 py-2.5 text-xs font-semibold text-white"
@@ -378,11 +396,12 @@ export default function AdminDashboard({ onBackToStore }) {
             ) : (
               visibleOrders.map((order) => (
                 <AdminOrderRow
-                  key={order.id}
+                  key={`${order.id}:${order.status}:${order.tracking_number || ""}:${order.total_amount}`}
                   order={order}
                   saving={savingId === order.id}
                   lang={lang}
                   t={t}
+                  confirmAction={confirmAction}
                   onSave={(updates) => handleUpdateOrder(order.id, updates)}
                 />
               ))
@@ -437,6 +456,18 @@ export default function AdminDashboard({ onBackToStore }) {
                       <button
                         type="button"
                         onClick={async () => {
+                          const action = product.isActive ? "hide" : "show";
+                          if (
+                            !(await confirmAction(
+                              t("confirmProductVisibility", {
+                                action: t(action),
+                                title: product.title,
+                              }),
+                              { confirmLabel: t(action) },
+                            ))
+                          ) {
+                            return;
+                          }
                           try {
                             await updateProduct(product.id, {
                               ...product,
@@ -475,11 +506,15 @@ export default function AdminDashboard({ onBackToStore }) {
                         type="button"
                         onClick={async () => {
                           if (
-                            !window.confirm(
-                              lang === "en"
-                                ? "Delete this product permanently?"
-                                : "هل تريد حذف هذا المنتج نهائياً؟",
-                            )
+                            !(await confirmAction(
+                              t("confirmDeleteProduct", {
+                                title: product.title,
+                              }),
+                              {
+                                confirmLabel: t("delete"),
+                                variant: "danger",
+                              },
+                            ))
                           ) {
                             return;
                           }
@@ -511,7 +546,7 @@ export default function AdminDashboard({ onBackToStore }) {
       {showProductModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#14261E]/75 p-4"
-          onClick={() => setShowProductModal(false)}
+          onClick={closeProductModal}
         >
           <div
             className="animate-modal-pop my-4 max-h-[92vh] w-full max-w-xl overflow-y-auto border border-[#14261E] bg-[#FBF9F5] p-5 shadow-2xl sm:my-8 sm:p-6"
@@ -523,7 +558,7 @@ export default function AdminDashboard({ onBackToStore }) {
               </h3>
               <button
                 type="button"
-                onClick={() => setShowProductModal(false)}
+                onClick={closeProductModal}
                 className="flex h-8 w-8 items-center justify-center border border-[#14261E]/15 bg-white text-[#14261E]/70 hover:border-[#14261E] hover:text-[#14261E]"
               >
                 <X className="h-4 w-4" />
@@ -640,7 +675,7 @@ export default function AdminDashboard({ onBackToStore }) {
               <div className="flex justify-end gap-2.5 border-t border-[#14261E]/12 pt-4">
                 <button
                   type="button"
-                  onClick={() => setShowProductModal(false)}
+                  onClick={closeProductModal}
                   className="h-10 border border-[#14261E]/25 bg-white px-5 text-xs font-medium text-[#14261E] hover:border-[#14261E]"
                 >
                   {t("cancel")}
@@ -661,18 +696,12 @@ export default function AdminDashboard({ onBackToStore }) {
   );
 }
 
-function AdminOrderRow({ order, saving, lang, t, onSave }) {
+function AdminOrderRow({ order, saving, lang, t, confirmAction, onSave }) {
   const [status, setStatus] = useState(order.status);
   const [trackingNumber, setTrackingNumber] = useState(
     order.tracking_number || "",
   );
   const [totalAmount, setTotalAmount] = useState(order.total_amount);
-
-  useEffect(() => {
-    setStatus(order.status);
-    setTrackingNumber(order.tracking_number || "");
-    setTotalAmount(order.total_amount);
-  }, [order.status, order.tracking_number, order.total_amount]);
 
   const isStatusDirty = status !== order.status;
   const isTrackingDirty =
@@ -874,13 +903,24 @@ function AdminOrderRow({ order, saving, lang, t, onSave }) {
               <button
                 type="button"
                 disabled={saving}
-                onClick={() =>
+                onClick={async () => {
+                  if (!hasUnsavedChanges) return;
+                  if (
+                    !(await confirmAction(
+                      t("confirmOrderUpdate", {
+                        orderNumber: order.order_number,
+                      }),
+                      { confirmLabel: t("save") },
+                    ))
+                  ) {
+                    return;
+                  }
                   onSave({
                     status,
                     tracking_number: trackingNumber.trim(),
                     total_amount: Math.max(0, Number(totalAmount || 0)),
-                  })
-                }
+                  });
+                }}
                 className={`inline-flex h-11 w-full items-center justify-center gap-2 px-5 text-xs font-bold tracking-wide text-[#FBF9F5] transition-all duration-150 disabled:opacity-60 sm:w-auto sm:min-w-[132px] ${
                   hasUnsavedChanges
                     ? "bg-[#9E2A2B] shadow-[0_2px_6px_rgba(158,42,43,0.28)] hover:bg-[#14261E]"
