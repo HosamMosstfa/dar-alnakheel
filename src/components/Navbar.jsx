@@ -60,9 +60,7 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
         const nearest = visibleEntries
           .map((entry) => ({
             id: entry.target.id,
-            distance: Math.abs(
-              entry.boundingClientRect.top - navbarOffset,
-            ),
+            distance: Math.abs(entry.boundingClientRect.top - navbarOffset),
           }))
           .sort((a, b) => a.distance - b.distance)[0];
         if (nearest) setActiveSection(nearest.id);
@@ -105,21 +103,38 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
         </button>
 
         {currentView === "store" && (
-          <nav aria-label="Primary navigation" className="nav-links-shell hidden items-center gap-1 rounded-full border border-[#14261E]/10 bg-white/75 p-1 text-[12px] font-semibold lg:flex">
-            <a href="#lab" onClick={() => setActiveSection("lab")} aria-current={activeSection === "lab" ? "page" : undefined} className={`nav-link min-h-9 px-3.5 ${activeSection === "lab" ? "nav-link-active" : ""}`}>
+          <nav
+            aria-label="Primary navigation"
+            className="nav-links-shell hidden items-center gap-1 rounded-full border border-[#14261E]/10 bg-white/75 p-1 text-[12px] font-semibold lg:flex"
+          >
+            <a
+              href="#lab"
+              onClick={() => setActiveSection("lab")}
+              aria-current={activeSection === "lab" ? "page" : undefined}
+              className={`nav-link min-h-9 px-3.5 ${activeSection === "lab" ? "nav-link-active" : ""}`}
+            >
               {t("navLab")}
             </a>
-            <a href="#archive" onClick={() => setActiveSection("archive")} aria-current={activeSection === "archive" ? "page" : undefined} className={`nav-link min-h-9 px-3.5 ${activeSection === "archive" ? "nav-link-active" : ""}`}>
+            <a
+              href="#archive"
+              onClick={() => setActiveSection("archive")}
+              aria-current={activeSection === "archive" ? "page" : undefined}
+              className={`nav-link min-h-9 px-3.5 ${activeSection === "archive" ? "nav-link-active" : ""}`}
+            >
               {t("navArchive")}
             </a>
-            <a href="#commission" onClick={() => setActiveSection("commission")} aria-current={activeSection === "commission" ? "page" : undefined} className={`nav-link min-h-9 px-3.5 ${activeSection === "commission" ? "nav-link-active" : ""}`}>
+            <a
+              href="#commission"
+              onClick={() => setActiveSection("commission")}
+              aria-current={activeSection === "commission" ? "page" : undefined}
+              className={`nav-link min-h-9 px-3.5 ${activeSection === "commission" ? "nav-link-active" : ""}`}
+            >
               {t("navCommission")}
             </a>
           </nav>
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* زر تبديل اللغة عربي / إنجليزي */}
           <button
             type="button"
             onClick={toggleLanguage}
@@ -128,10 +143,11 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
             className="icon-button navbar-icon h-10 min-w-10 gap-2 px-2.5 sm:w-auto"
           >
             <Globe className="h-4 w-4 shrink-0 text-[#9E2A2B]" />
-            <span className="text-[11px] font-bold">{t("switchLangLabel")}</span>
+            <span className="text-[11px] font-bold">
+              {t("switchLangLabel")}
+            </span>
           </button>
 
-          {/* زر تبديل الوضع الليلي / النهاري */}
           <button
             type="button"
             onClick={toggleTheme}
@@ -146,7 +162,6 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
             )}
           </button>
 
-          {/* زر السلة */}
           <button
             type="button"
             onClick={() => setIsOpen(true)}
@@ -190,7 +205,9 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
                 className="inline-flex h-10 min-w-10 items-center justify-center gap-2 rounded-[9px] border border-[#14261E] bg-[#14261E] px-0 text-[#FFFFFF] shadow-[0_5px_14px_rgba(20,38,30,.18)] transition-all hover:-translate-y-0.5 hover:bg-[#263F35] xl:w-auto xl:px-3"
               >
                 <LayoutDashboard className="h-3.5 w-3.5" />
-                <span className="hidden xl:inline">{profile?.full_name?.split(" ")[0] || t("account")}</span>
+                <span className="hidden xl:inline">
+                  {profile?.full_name?.split(" ")[0] || t("account")}
+                </span>
               </button>
 
               <button
@@ -206,12 +223,13 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
             <button
               type="button"
               onClick={() => onOpenAuth("login")}
-              className="icon-button navbar-icon h-10 w-10 gap-2 bg-[#14261E] px-0 text-[#FBF9F5] sm:w-auto sm:px-4"
+              className="icon-button navbar-icon navbar-login-btn h-10 w-10 gap-2 px-0 sm:w-auto sm:px-4"
             >
               <User className="h-4 w-4" />
               <span className="hidden sm:inline">{t("signIn")}</span>
             </button>
           )}
+
           <button
             type="button"
             onClick={() => setMobileOpen((open) => !open)}
@@ -219,10 +237,15 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
             aria-expanded={mobileOpen}
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
           >
-            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {mobileOpen ? (
+              <X className="h-4 w-4" />
+            ) : (
+              <Menu className="h-4 w-4" />
+            )}
           </button>
         </div>
       </div>
+
       {mobileOpen && currentView === "store" && (
         <nav className="navbar-mobile-menu border-t border-[#14261E]/10 px-3 py-3 lg:hidden">
           <div className="mx-auto grid max-w-7xl grid-cols-3 gap-2">
@@ -248,8 +271,11 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
               </a>
             ))}
           </div>
+
           {user && (
-            <div className={`mx-auto mt-2 grid max-w-7xl gap-2 ${isAdmin ? "grid-cols-3" : "grid-cols-2"}`}>
+            <div
+              className={`mx-auto mt-2 grid max-w-7xl gap-2 ${isAdmin ? "grid-cols-3" : "grid-cols-2"}`}
+            >
               <button
                 type="button"
                 onClick={() => {
