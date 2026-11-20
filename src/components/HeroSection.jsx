@@ -16,15 +16,17 @@ export default function HeroSection() {
   };
 
   return (
-    <section className="bg-heritage-pattern relative overflow-hidden border-b border-[#14261E]/15 py-16 sm:py-24">
+    <section className="bg-heritage-pattern relative isolate overflow-hidden border-b border-[#14261E]/15 py-14 sm:py-20 lg:py-24">
+      <div className="absolute -inset-y-24 end-[8%] -z-10 h-[430px] w-[430px] rotate-12 rounded-full border border-[#C59B27]/15" />
+      <div className="absolute -inset-y-16 end-[12%] -z-10 h-[320px] w-[320px] -rotate-12 rounded-full border border-[#9E2A2B]/10" />
       <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 sm:px-6 lg:grid-cols-12">
         <div className="animate-fade-up lg:col-span-7">
-          <div className="inline-flex items-center gap-2 border border-[#14261E]/25 bg-white/90 px-3.5 py-1.5 text-xs font-semibold text-[#9E2A2B] shadow-xs">
+          <div className="inline-flex items-center gap-2 border border-[#C59B27]/35 bg-white/90 px-3.5 py-2 text-xs font-semibold text-[#9E2A2B] shadow-sm">
             <Sparkles className="h-3.5 w-3.5 text-[#C59B27]" />
             <span>{t("heroBadge")}</span>
           </div>
 
-          <h1 className="font-amiri mt-6 text-3xl font-bold leading-snug text-[#14261E] sm:text-5xl sm:leading-tight">
+          <h1 className="font-amiri mt-6 max-w-3xl text-4xl font-bold leading-[1.22] text-[#14261E] sm:text-5xl sm:leading-[1.12] lg:text-6xl">
             {t("heroTitle")}
           </h1>
 

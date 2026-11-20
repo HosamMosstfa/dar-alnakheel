@@ -1,145 +1,175 @@
-import { useState, useEffect } from "react";
-import { Eye } from "lucide-react";
-import { fetchProducts } from "../utils/productsService.js";
-import { resolveCalligraphyFont } from "../utils/fontHelper.js";
-import { formatPrice } from "../utils/pricing.js";
+import { useEffect, useState } from "react";
+import { Check, ShoppingBag, X } from "lucide-react";
+import { useCart } from "../context/CartContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
+import { resolveCalligraphyFont } from "../utils/fontHelper.js";
+import {
+  calculateCustomItemPrice,
+  formatPrice,
+  FRAME_OPTIONS,
+  PAPER_OPTIONS,
+  SIZE_OPTIONS,
+} from "../utils/pricing.js";
 
-export default function ArchiveSection({ onSelectArtwork }) {
-  const { t, lang } = useLanguage();
-  const [products, setProducts] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState("all");
+export default function ArtworkModal({ artwork, onClose }) {
+  const { lang, t } = useLanguage();
+  const { addItem, setIsOpen } = useCart();
+  const { showToast } = useToast();
+  const [sizeId, setSizeId] = useState("50x70");
+  const [frameId, setFrameId] = useState("walnut");
+  const [paperId, setPaperId] = useState("cotton");
+  const [tahmir, setTahmir] = useState(true);
+  const [added, setAdded] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    fetchProducts().then((data) => {
-      if (active) setProducts(data);
-    });
-    return () => {
-      active = false;
+    if (!artwork) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") onClose();
     };
-  }, []);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [artwork, onClose]);
 
-  const categories = [
-    { id: "all", label: t("catAll") },
-    {
-      id: "معلقات شعرية",
-      label: lang === "en" ? "Poetry Wall Art" : "معلقات شعرية",
-    },
-    {
-      id: "هويات بصرية",
-      label: lang === "en" ? "Brand Identities" : "هويات بصرية",
-    },
-    {
-      id: "إصدارات محدودة",
-      label: lang === "en" ? "Limited Editions" : "إصدارات محدودة",
-    },
-  ];
+  if (!artwork) return null;
 
-  const visibleProducts =
-    selectedCategory === "all"
-      ? products
-      : products.filter((p) => p.category === selectedCategory);
+  const font = resolveCalligraphyFont(artwork.fontClass || artwork.script);
+  const price = calculateCustomItemPrice({
+    basePrice: artwork.basePrice,
+    sizeId,
+    frameId,
+    paperId,
+    tahmir,
+  });
+  const size = SIZE_OPTIONS.find((item) => item.id === sizeId);
+  const frame = FRAME_OPTIONS.find((item) => item.id === frameId);
+  const paper = PAPER_OPTIONS.find((item) => item.id === paperId);
+
+  const handleAdd = () => {
+    addItem({
+      title: lang === "en" && artwork.titleEn ? artwork.titleEn : artwork.title,
+      font: lang === "en" ? font.labelEn : font.labelAr,
+      sizeLabel: lang === "en" ? size.labelEn : size.label,
+      frameLabel: lang === "en" ? frame.labelEn : frame.label,
+      paperLabel: lang === "en" ? paper.labelEn : paper.label,
+      customText: artwork.excerpt,
+      unitPrice: price,
+      quantity: 1,
+    });
+    setAdded(true);
+    showToast(
+      lang === "en"
+        ? "Your customized artwork was added"
+        : "تمت إضافة العمل المخصص إلى السلة",
+    );
+    onClose();
+    setIsOpen(true);
+  };
 
   return (
-    <section
-      id="archive"
-      className="border-b border-[#14261E]/15 py-16 sm:py-22"
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#14261E]/75 p-4 backdrop-blur-xs"
+      onClick={onClose}
     >
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#14261E]/15 pb-6">
-          <div>
-            <h2 className="font-amiri text-2xl font-bold text-[#14261E] sm:text-4xl">
-              {t("archiveTitle")}
-            </h2>
-            <p className="mt-2 text-sm text-[#14261E]/75">
-              {t("archiveSubtitle")}
+      <div
+        className="animate-modal-pop my-8 w-full max-w-4xl border border-[#14261E] bg-[#FBF9F5] shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+      >
+        <div className="flex items-center justify-between border-b border-[#14261E]/15 px-5 py-4">
+          <h3 className="font-amiri text-xl font-bold text-[#14261E]">
+            {lang === "en" && artwork.titleEn ? artwork.titleEn : artwork.title}
+          </h3>
+          <button
+            type="button"
+            onClick={onClose}
+            className="border border-[#14261E]/20 p-2 hover:bg-[#14261E] hover:text-[#FBF9F5]"
+            aria-label={lang === "en" ? "Close" : "إغلاق"}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-[1.05fr_.95fr]">
+          <div className="border-b border-[#14261E]/15 p-5 md:border-b-0 md:border-e">
+            <div
+              dir="rtl"
+              className="flex min-h-72 items-center justify-center border border-[#C59B27]/40 bg-white p-8 text-center"
+            >
+              <p
+                style={{ fontFamily: font.fontFamily }}
+                className={`${font.className} text-2xl leading-loose text-[#14261E] sm:text-3xl`}
+              >
+                {artwork.excerpt}
+              </p>
+            </div>
+            <p className="mt-4 text-xs leading-relaxed text-[#14261E]/70">
+              {lang === "en" ? artwork.descriptionEn : artwork.description}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            {categories.map((cat) => (
+          <div className="space-y-5 p-5 sm:p-6">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold">
+                {lang === "en" ? "Size" : "المقاس"}
+              </label>
+              <select value={sizeId} onChange={(e) => setSizeId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
+                {SIZE_OPTIONS.map((item) => (
+                  <option key={item.id} value={item.id}>{lang === "en" ? item.labelEn : item.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold">
+                {lang === "en" ? "Frame" : "الإطار"}
+              </label>
+              <select value={frameId} onChange={(e) => setFrameId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
+                {FRAME_OPTIONS.map((item) => (
+                  <option key={item.id} value={item.id}>{lang === "en" ? item.labelEn : item.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold">
+                {lang === "en" ? "Paper" : "الورق"}
+              </label>
+              <select value={paperId} onChange={(e) => setPaperId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
+                {PAPER_OPTIONS.map((item) => (
+                  <option key={item.id} value={item.id}>{lang === "en" ? item.labelEn : item.label}</option>
+                ))}
+              </select>
+            </div>
+
+            <label className="flex cursor-pointer items-center justify-between border border-[#14261E]/20 bg-white p-3 text-xs">
+              <span>{lang === "en" ? "Vermilion diacritic treatment" : "تحمير التشكيل بالزنجفر"}</span>
+              <input type="checkbox" checked={tahmir} onChange={(e) => setTahmir(e.target.checked)} className="accent-[#9E2A2B]" />
+            </label>
+
+            <div className="border-t border-[#14261E]/15 pt-5">
+              <div className="flex items-end justify-between">
+                <span className="text-xs text-[#14261E]/65">{t("grandTotal")}</span>
+                <strong className="font-amiri text-2xl text-[#9E2A2B]">{formatPrice(price, lang)}</strong>
+              </div>
               <button
-                key={cat.id}
                 type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`border px-3.5 py-2 text-xs font-semibold transition-all active:scale-95 ${
-                  selectedCategory === cat.id
-                    ? "border-[#14261E] bg-[#14261E] text-[#FBF9F5]"
-                    : "border-[#14261E]/25 bg-white text-[#14261E] hover:border-[#14261E]"
-                }`}
+                onClick={handleAdd}
+                className="mt-4 flex w-full items-center justify-center gap-2 bg-[#14261E] px-5 py-3 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#9E2A2B]"
               >
-                {cat.label}
+                {added ? <Check className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+                <span>{added ? (lang === "en" ? "Added — View Cart" : "تمت الإضافة — عرض السلة") : t("addToCart")}</span>
               </button>
-            ))}
+              {added && (
+                <button type="button" onClick={() => setIsOpen(true)} className="mt-2 w-full border border-[#14261E] py-2.5 text-xs font-semibold">
+                  {t("cart")}
+                </button>
+              )}
+            </div>
           </div>
         </div>
-
-        <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
-          {visibleProducts.map((art) => {
-            const resolvedFont = resolveCalligraphyFont(
-              art.fontClass || art.script,
-            );
-            return (
-              <article
-                key={art.id}
-                className="letterpress-card group flex flex-col justify-between border border-[#14261E]/20 bg-white p-6"
-              >
-                <div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#9E2A2B]">
-                      {art.category}
-                    </span>
-                    <span className="text-[#14261E]/60">{art.edition}</span>
-                  </div>
-
-                  <h3 className="font-amiri mt-2 text-xl font-bold text-[#14261E] transition-colors group-hover:text-[#9E2A2B]">
-                    {lang === "en" && art.titleEn ? art.titleEn : art.title}
-                  </h3>
-
-                  <div
-                    dir="rtl"
-                    className="my-5 border border-[#14261E]/15 bg-[#FBF9F5] p-6 text-center transition-colors group-hover:border-[#C59B27]/60"
-                  >
-                    <p
-                      style={{ fontFamily: resolvedFont.fontFamily }}
-                      className={`${resolvedFont.className} text-xl leading-loose text-[#14261E] transition-transform duration-300 group-hover:scale-[1.02] sm:text-2xl`}
-                    >
-                      {art.excerpt}
-                    </p>
-                  </div>
-
-                  <p className="text-xs leading-relaxed text-[#14261E]/75">
-                    {lang === "en" && art.descriptionEn
-                      ? art.descriptionEn
-                      : art.description}
-                  </p>
-                </div>
-
-                <div className="mt-6 flex items-center justify-between border-t border-[#14261E]/10 pt-4">
-                  <div>
-                    <span className="block text-[10px] text-[#14261E]/60">
-                      {lang === "en" ? "Starting from" : "يبدأ من"}
-                    </span>
-                    <strong className="font-amiri text-xl font-bold text-[#9E2A2B]">
-                      {formatPrice(art.basePrice, lang)}
-                    </strong>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onSelectArtwork(art)}
-                    className="inline-flex items-center gap-2 bg-[#14261E] px-4 py-2.5 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#9E2A2B]"
-                  >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>{t("customizeAndOrder")}</span>
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
       </div>
-    </section>
+    </div>
   );
 }

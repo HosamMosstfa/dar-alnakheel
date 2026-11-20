@@ -18,7 +18,7 @@ import { formatPrice } from "../utils/pricing.js";
 import { resolveCalligraphyFont } from "../utils/fontHelper.js";
 import InvoiceModal from "./InvoiceModal.jsx";
 
-const DEMO_SPECIMENS_KEY = "dar_alnakheel_saved_specimens";
+const DEMO_SPECIMENS_KEY = "dar_alnakheel_demo_specimens";
 
 const TIMELINE_STEPS = [
   { key: "pending_review", step: 1, ar: "مراجعة النص", en: "Review" },
@@ -45,11 +45,19 @@ export default function CustomerDashboard({
   const [city, setCity] = useState(() => profile?.city || "الدمام");
   const [address, setAddress] = useState(() => profile?.address || "");
   const [savingProfile, setSavingProfile] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let active = true;
     async function loadData() {
-      if (!user) return;
+      if (!user) {
+        setLoadingData(false);
+        return;
+      }
+      setLoadingData(true);
+      setLoadError("");
+      try {
       if (isSupabaseConfigured && supabase) {
         const [ordersRes, specimensRes] = await Promise.all([
           supabase
@@ -64,16 +72,52 @@ export default function CustomerDashboard({
             .order("created_at", { ascending: false }),
         ]);
         if (active) {
-          setOrders(ordersRes.data || []);
+          let localOrders = [];
+          try {
+            const parsed = JSON.parse(
+              localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
+            );
+            localOrders = Array.isArray(parsed)
+              ? parsed.filter(
+                  (order) =>
+                    order.user_id === user.id ||
+                    order.customer_email === user.email,
+                )
+              : [];
+          } catch {
+            localOrders = [];
+          }
+          const remoteOrders = ordersRes.data || [];
+          const remoteKeys = new Set(
+            remoteOrders.map((order) => order.order_number),
+          );
+          setOrders([
+            ...remoteOrders,
+            ...localOrders.filter(
+              (order) => !remoteKeys.has(order.order_number),
+            ),
+          ]);
           setSpecimens(specimensRes.data || []);
         }
       } else {
-        const allOrders = JSON.parse(
-          localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
-        );
-        const allSpecs = JSON.parse(
-          localStorage.getItem(DEMO_SPECIMENS_KEY) || "[]",
-        );
+        let allOrders = [];
+        let allSpecs = [];
+        try {
+          const parsedOrders = JSON.parse(
+            localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
+          );
+          allOrders = Array.isArray(parsedOrders) ? parsedOrders : [];
+        } catch {
+          allOrders = [];
+        }
+        try {
+          const parsedSpecs = JSON.parse(
+            localStorage.getItem(DEMO_SPECIMENS_KEY) || "[]",
+          );
+          allSpecs = Array.isArray(parsedSpecs) ? parsedSpecs : [];
+        } catch {
+          allSpecs = [];
+        }
         if (active) {
           setOrders(
             allOrders.filter(
@@ -85,27 +129,49 @@ export default function CustomerDashboard({
           );
         }
       }
+      } catch (error) {
+        if (active) {
+          setLoadError(
+            error?.message ||
+              (lang === "en" ? "Could not load account data." : "تعذر تحميل بيانات الحساب."),
+          );
+        }
+      } finally {
+        if (active) setLoadingData(false);
+      }
     }
     loadData();
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, lang]);
 
   const handleDeleteSpecimen = async (id) => {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.from("saved_specimens").delete().eq("id", id);
-    } else {
-      const stored = JSON.parse(
-        localStorage.getItem(DEMO_SPECIMENS_KEY) || "[]",
-      );
-      localStorage.setItem(
-        DEMO_SPECIMENS_KEY,
-        JSON.stringify(stored.filter((s) => s.id !== id)),
-      );
+    if (!window.confirm(lang === "en" ? "Delete this saved draft?" : "هل تريد حذف هذه المسودة؟")) return;
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase.from("saved_specimens").delete().eq("id", id);
+        if (error) throw new Error(error.message);
+      } else {
+        let stored = [];
+        try {
+          const parsed = JSON.parse(
+            localStorage.getItem(DEMO_SPECIMENS_KEY) || "[]",
+          );
+          stored = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          stored = [];
+        }
+        localStorage.setItem(
+          DEMO_SPECIMENS_KEY,
+          JSON.stringify(stored.filter((s) => s.id !== id)),
+        );
+      }
+      setSpecimens((prev) => prev.filter((s) => s.id !== id));
+      showToast(lang === "en" ? "Draft removed" : "تم حذف المسودة", "info");
+    } catch (error) {
+      showToast(error.message || (lang === "en" ? "Could not delete draft" : "تعذر حذف المسودة"), "error");
     }
-    setSpecimens((prev) => prev.filter((s) => s.id !== id));
-    showToast(lang === "en" ? "Draft removed" : "تم حذف المسودة", "info");
   };
 
   const handleSaveProfile = async (e) => {
@@ -192,7 +258,13 @@ export default function CustomerDashboard({
 
       {activeTab === "orders" && (
         <div className="mt-6 space-y-4">
-          {orders.length === 0 ? (
+          {loadingData ? (
+            <div className="h-36 animate-pulse border border-[#14261E]/15 bg-white/60" />
+          ) : loadError ? (
+            <div className="border border-[#9E2A2B]/25 bg-[#9E2A2B]/5 p-8 text-center text-sm text-[#9E2A2B]">
+              {loadError}
+            </div>
+          ) : orders.length === 0 ? (
             <div className="border border-[#14261E]/20 bg-white p-10 text-center text-sm text-[#14261E]/65">
               {t("noOrdersYet")}
             </div>
@@ -282,7 +354,11 @@ export default function CustomerDashboard({
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
           {specimens.map((spec) => {
             const fObj = resolveCalligraphyFont(spec.fontClass || spec.font);
-            const textContent = spec.custom_text || spec.text || "";
+            const textContent =
+              spec.custom_text ||
+              spec.text_content ||
+              spec.text ||
+              "";
             return (
               <div
                 key={spec.id}
@@ -308,8 +384,8 @@ export default function CustomerDashboard({
                     onClick={() =>
                       onLoadSpecimenToLab({
                         ...spec,
-                        font: fObj.id,
-                        text: textContent,
+                        font_id: fObj.id,
+                        text_content: textContent,
                       })
                     }
                     className="inline-flex items-center gap-1.5 bg-[#14261E] px-3.5 py-2 text-xs font-semibold text-[#FBF9F5] hover:bg-[#9E2A2B]"

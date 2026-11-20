@@ -5,9 +5,10 @@ import { formatPrice } from "../utils/pricing.js";
 import { useLanguage } from "../context/LanguageContext.jsx";
 
 export default function ArchiveSection({ onSelectArtwork }) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [activeCategory, setActiveCategory] = useState("الكل");
 
   const categories = [
@@ -23,13 +24,23 @@ export default function ArchiveSection({ onSelectArtwork }) {
       .then((data) => {
         if (active) setProducts(data);
       })
+      .catch((error) => {
+        if (active) {
+          setLoadError(
+            error?.message ||
+              (lang === "en"
+                ? "Unable to load the collection."
+                : "تعذر تحميل الأعمال."),
+          );
+        }
+      })
       .finally(() => {
         if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [lang]);
 
   const filteredArtworks =
     activeCategory === "الكل"
@@ -39,9 +50,9 @@ export default function ArchiveSection({ onSelectArtwork }) {
   return (
     <section
       id="archive"
-      className="border-b border-[#14261E]/15 py-16 lg:py-24"
+      className="border-b border-[#14261E]/15 bg-white/20 py-12 sm:py-16 lg:py-24"
     >
-      <div className="mx-auto max-w-6xl px-6">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex flex-col justify-between gap-6 border-b border-[#14261E]/15 pb-8 md:flex-row md:items-end">
           <div>
             <h2 className="font-amiri text-3xl font-bold text-[#14261E] sm:text-4xl">
@@ -71,7 +82,7 @@ export default function ArchiveSection({ onSelectArtwork }) {
         </div>
 
         {loading ? (
-          <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2">
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
             {[1, 2].map((n) => (
               <div
                 key={n}
@@ -79,18 +90,31 @@ export default function ArchiveSection({ onSelectArtwork }) {
               />
             ))}
           </div>
+        ) : loadError ? (
+          <div className="mt-10 border border-[#9E2A2B]/25 bg-[#9E2A2B]/5 p-8 text-center text-sm text-[#9E2A2B]">
+            {loadError}
+          </div>
+        ) : filteredArtworks.length === 0 ? (
+          <div className="mt-10 border border-[#14261E]/15 bg-white/70 p-10 text-center text-sm text-[#14261E]/65">
+            {lang === "en"
+              ? "No artworks are available in this category."
+              : "لا توجد أعمال متاحة في هذه الفئة حالياً."}
+          </div>
         ) : (
           <div className="mt-10 grid grid-cols-1 gap-8 md:grid-cols-2">
             {filteredArtworks.map((artwork) => (
               <article
                 key={artwork.id}
                 onClick={() => onSelectArtwork(artwork)}
-                className="group cursor-pointer border border-[#14261E]/25 bg-white/70 p-6 transition-all hover:border-[#14261E] hover:shadow-[6px_6px_0px_0px_#14261E]"
+                style={{
+                  animationDelay: `${Math.min(filteredArtworks.indexOf(artwork) * 70, 280)}ms`,
+                }}
+                className="stagger-card letterpress-card group cursor-pointer border border-[#14261E]/20 bg-white p-5 sm:p-7"
               >
                 <div className="flex items-center justify-between text-xs text-[#14261E]/65">
                   <span>{artwork.category}</span>
                   <span className="font-bold text-[#9E2A2B]">
-                    {t("startsFrom")} {formatPrice(artwork.basePrice)}
+                    {t("startsFrom")} {formatPrice(artwork.basePrice, lang)}
                   </span>
                 </div>
 

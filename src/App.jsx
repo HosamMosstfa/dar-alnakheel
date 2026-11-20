@@ -16,9 +16,11 @@ import AuthModal from "./components/AuthModal.jsx";
 import CustomerDashboard from "./components/CustomerDashboard.jsx";
 import AdminDashboard from "./components/AdminDashboard.jsx";
 import Footer from "./components/Footer.jsx";
+import RevealOnScroll from "./components/RevealOnScroll.jsx";
+import ScrollProgress from "./components/ScrollProgress.jsx";
 
 function StoreShell() {
-  const { user, isAdmin } = useAuth();
+  const { user, profile, isAdmin, loading } = useAuth();
   const [currentView, setCurrentView] = useState("store");
   const [selectedArtwork, setSelectedArtwork] = useState(null);
   const [authModalMode, setAuthModalMode] = useState(null);
@@ -51,44 +53,62 @@ function StoreShell() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FBF9F5] text-[#14261E] transition-colors">
+    <div className="premium-shell bg-[#FBF9F5] text-[#14261E] transition-colors">
+      <ScrollProgress />
       <Navbar
         currentView={effectiveView}
         setCurrentView={setCurrentView}
         onOpenAuth={(mode) => setAuthModalMode(mode)}
       />
 
+      {loading && (
+        <div className="fixed inset-x-0 top-[64px] z-30 h-1 overflow-hidden bg-[#14261E]/5 sm:top-[68px]">
+          <div className="h-full w-1/3 animate-pulse bg-[#9E2A2B]" />
+        </div>
+      )}
+
       {effectiveView === "store" && (
         <main>
-          <HeroSection />
-          <SpecimenLab
-            key={loadedSpecimen?._key || "default-lab"}
-            loadedSpecimen={loadedSpecimen}
-            onSendToCommission={handleSendToCommission}
-            onOpenAuth={(mode) => setAuthModalMode(mode)}
-          />
-          <ArchiveSection onSelectArtwork={(art) => setSelectedArtwork(art)} />
-          <CommissionForm
-            key={commissionPrefill?._key || "default-comm"}
-            prefillData={commissionPrefill}
-          />
+          <RevealOnScroll className="will-change-transform"><HeroSection /></RevealOnScroll>
+          <RevealOnScroll delay={80} className="will-change-transform">
+            <SpecimenLab
+              key={loadedSpecimen?._key || "default-lab"}
+              loadedSpecimen={loadedSpecimen}
+              onSendToCommission={handleSendToCommission}
+              onRequireAuth={(mode) => setAuthModalMode(mode)}
+            />
+          </RevealOnScroll>
+          <RevealOnScroll delay={120} className="will-change-transform">
+            <ArchiveSection onSelectArtwork={(art) => setSelectedArtwork(art)} />
+          </RevealOnScroll>
+          <RevealOnScroll delay={160} className="will-change-transform">
+            <CommissionForm
+              key={`${commissionPrefill?._key || "default-comm"}-${profile?.id || "guest"}`}
+              prefillData={commissionPrefill}
+            />
+          </RevealOnScroll>
         </main>
       )}
 
       {effectiveView === "dashboard" && user && (
-        <CustomerDashboard
-          onBackToStore={() => setCurrentView("store")}
-          onLoadSpecimenToLab={handleLoadSpecimenToLab}
-        />
+        <div className="view-enter">
+          <CustomerDashboard
+            onBackToStore={() => setCurrentView("store")}
+            onLoadSpecimenToLab={handleLoadSpecimenToLab}
+          />
+        </div>
       )}
 
       {effectiveView === "admin" && isAdmin && (
-        <AdminDashboard onBackToStore={() => setCurrentView("store")} />
+        <div className="view-enter">
+          <AdminDashboard onBackToStore={() => setCurrentView("store")} />
+        </div>
       )}
 
       <Footer />
 
       <ArtworkModal
+        key={selectedArtwork?.id || "closed-artwork"}
         artwork={selectedArtwork}
         onClose={() => setSelectedArtwork(null)}
       />

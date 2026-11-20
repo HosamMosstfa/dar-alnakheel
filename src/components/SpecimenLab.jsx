@@ -7,12 +7,19 @@ import {
   Bookmark,
   ShoppingBag,
   Check,
+  AlignLeft,
+  AlignCenter,
+  AlignRight,
+  Minus,
+  Plus,
+  Copy,
 } from "lucide-react";
 import { FONTS, PRESET_TEXTS } from "../data/catalog.js";
 import { renderWithTahmir } from "../utils/diacritics.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCart } from "../context/CartContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { useToast } from "../context/ToastContext.jsx";
 import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
 import { calculateCustomItemPrice, formatPrice } from "../utils/pricing.js";
 
@@ -33,8 +40,9 @@ export default function SpecimenLab({
   loadedSpecimen = null,
 }) {
   const { user } = useAuth();
-  const { addItem } = useCart();
+  const { addItem, setIsOpen } = useCart();
   const { t, lang } = useLanguage();
+  const { showToast } = useToast();
 
   const [selectedFontId, setSelectedFontId] = useState(
     () => loadedSpecimen?.font_id || "amiri",
@@ -50,6 +58,18 @@ export default function SpecimenLab({
   );
   const [darkPaper, setDarkPaper] = useState(() =>
     Boolean(loadedSpecimen?.dark_paper),
+  );
+  const [alignment, setAlignment] = useState(
+    () => loadedSpecimen?.alignment || "center",
+  );
+  const [lineHeight, setLineHeight] = useState(
+    () => loadedSpecimen?.line_height || 1.85,
+  );
+  const [letterSpacing, setLetterSpacing] = useState(
+    () => loadedSpecimen?.letter_spacing || 0,
+  );
+  const [inkColor, setInkColor] = useState(
+    () => loadedSpecimen?.ink_color || "#14261E",
   );
 
   const [saving, setSaving] = useState(false);
@@ -72,6 +92,10 @@ export default function SpecimenLab({
     setFontSize(44);
     setTahmirEnabled(true);
     setDarkPaper(false);
+    setAlignment("center");
+    setLineHeight(1.85);
+    setLetterSpacing(0);
+    setInkColor("#14261E");
     setSaveError("");
   };
 
@@ -103,19 +127,44 @@ export default function SpecimenLab({
       font_size: fontSize,
       tahmir_enabled: tahmirEnabled,
       dark_paper: darkPaper,
+      alignment,
+      line_height: lineHeight,
+      letter_spacing: letterSpacing,
+      ink_color: inkColor,
       created_at: getCurrentTimestamp(),
     };
 
     try {
+      let savedRemotely = false;
       if (isSupabaseConfigured && supabase) {
         const { error } = await supabase
           .from("saved_specimens")
-          .insert([record]);
-        if (error) throw new Error(error.message);
-      } else {
-        const existing = JSON.parse(
-          localStorage.getItem("dar_alnakheel_demo_specimens") || "[]",
-        );
+          .insert([
+            {
+              user_id: record.user_id,
+              title: record.title,
+              font_id: record.font_id,
+              font_name: record.font_name,
+              text_content: record.text_content,
+              font_size: record.font_size,
+              tahmir_enabled: record.tahmir_enabled,
+              dark_paper: record.dark_paper,
+              created_at: record.created_at,
+            },
+          ]);
+        savedRemotely = !error;
+      }
+
+      if (!savedRemotely) {
+        let existing = [];
+        try {
+          const parsed = JSON.parse(
+            localStorage.getItem("dar_alnakheel_demo_specimens") || "[]",
+          );
+          existing = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          existing = [];
+        }
         localStorage.setItem(
           "dar_alnakheel_demo_specimens",
           JSON.stringify([
@@ -126,6 +175,15 @@ export default function SpecimenLab({
       }
 
       setSavedSuccess(true);
+      showToast(
+        lang === "en"
+          ? savedRemotely
+            ? "Design saved to your account"
+            : "Design saved locally to your account"
+          : savedRemotely
+            ? "تم حفظ التصميم في حسابك"
+            : "تم حفظ التصميم محليًا في حسابك",
+      );
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (err) {
       setSaveError(
@@ -164,11 +222,53 @@ export default function SpecimenLab({
       customText: cleanText,
       unitPrice: labItemPrice,
     });
+    showToast(
+      lang === "en"
+        ? "Custom print added to your cart"
+        : "تمت إضافة اللوحة المخصصة إلى السلة",
+    );
+    setIsOpen(true);
+  };
+  const handleAdoptInCommission = () => {
+    const cleanText = text.trim();
+    if (!cleanText) {
+      setSaveError(
+        lang === "en"
+          ? "Please enter text before using the commission form."
+          : "يرجى كتابة النص قبل اعتماده في نموذج التكليف.",
+      );
+      return;
+    }
+    setSaveError("");
+    onSendToCommission({
+      customText: cleanText,
+      font: lang === "en" ? activeFont.latinName : activeFont.name,
+    });
+  };
+
+  const handleCopyText = async () => {
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    try {
+      await navigator.clipboard.writeText(cleanText);
+      setSaveError(
+        lang === "en"
+          ? "Text copied to clipboard."
+          : "تم نسخ النص إلى الحافظة.",
+      );
+      setTimeout(() => setSaveError(""), 1800);
+    } catch {
+      setSaveError(
+        lang === "en"
+          ? "Copying is not supported in this browser."
+          : "المتصفح لا يدعم النسخ التلقائي.",
+      );
+    }
   };
 
   return (
-    <section id="lab" className="border-b border-[#14261E]/15 py-16 lg:py-24">
-      <div className="mx-auto max-w-6xl px-6">
+    <section id="lab" className="border-b border-[#14261E]/15 py-12 sm:py-16 lg:py-24">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex flex-col justify-between gap-4 border-b border-[#14261E]/15 pb-8 md:flex-row md:items-end">
           <div>
             <h2 className="font-amiri text-3xl font-bold text-[#14261E] sm:text-4xl">
@@ -189,7 +289,7 @@ export default function SpecimenLab({
         </div>
 
         {/* شريط اختيار الخطوط */}
-        <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
           {FONTS.map((font) => {
             const isSelected = font.id === selectedFontId;
             return (
@@ -204,14 +304,20 @@ export default function SpecimenLab({
                 }`}
               >
                 <div className="flex items-center justify-between text-xs opacity-75">
-                  <span>{font.category}</span>
+                  <span>
+                    {font.category ||
+                      (lang === "en" ? "Arabic Script" : "خط عربي")}
+                  </span>
                   <span>{font.latinName}</span>
                 </div>
                 <div className={`${font.className} mt-2 text-2xl font-bold`}>
                   {lang === "en" ? font.latinName : font.name}
                 </div>
                 <p className="mt-2 text-xs leading-relaxed opacity-80">
-                  {font.description}
+                  {font.description ||
+                    (lang === "en"
+                      ? "Balanced traditional letterforms for refined editorial compositions."
+                      : "حروف تقليدية متوازنة لتكوينات تحريرية راقية.")}
                 </p>
               </button>
             );
@@ -279,6 +385,89 @@ export default function SpecimenLab({
           </div>
         </div>
 
+        <div className="mt-4 grid grid-cols-1 gap-3 border border-[#14261E]/15 bg-white/75 p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <span className="mb-2 block text-[11px] font-semibold text-[#14261E]/70">
+              {lang === "en" ? "Alignment" : "محاذاة النص"}
+            </span>
+            <div className="grid grid-cols-3 border border-[#14261E]/20">
+              {[
+                ["right", AlignRight],
+                ["center", AlignCenter],
+                ["left", AlignLeft],
+              ].map(([value, Icon]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setAlignment(value)}
+                  className={`flex min-h-10 items-center justify-center border-e border-[#14261E]/10 last:border-e-0 ${
+                    alignment === value
+                      ? "bg-[#14261E] text-[#FBF9F5]"
+                      : "text-[#14261E] hover:bg-[#14261E]/5"
+                  }`}
+                  aria-label={value}
+                >
+                  <Icon className="h-4 w-4" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="block">
+            <span className="mb-2 flex items-center justify-between text-[11px] font-semibold text-[#14261E]/70">
+              <span>{lang === "en" ? "Line height" : "تباعد الأسطر"}</span>
+              <span>{lineHeight.toFixed(2)}</span>
+            </span>
+            <input
+              type="range"
+              min="1.2"
+              max="2.4"
+              step="0.05"
+              value={lineHeight}
+              onChange={(e) => setLineHeight(Number(e.target.value))}
+              className="h-10 w-full accent-[#9E2A2B]"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-2 flex items-center justify-between text-[11px] font-semibold text-[#14261E]/70">
+              <span>{lang === "en" ? "Letter spacing" : "تباعد الحروف"}</span>
+              <span>{letterSpacing}px</span>
+            </span>
+            <input
+              type="range"
+              min="-2"
+              max="8"
+              step="0.5"
+              value={letterSpacing}
+              onChange={(e) => setLetterSpacing(Number(e.target.value))}
+              className="h-10 w-full accent-[#9E2A2B]"
+            />
+          </label>
+
+          <div>
+            <span className="mb-2 block text-[11px] font-semibold text-[#14261E]/70">
+              {lang === "en" ? "Ink tone" : "لون الحبر"}
+            </span>
+            <div className="grid grid-cols-5 gap-2">
+              {["#14261E", "#F4EFE6", "#9E2A2B", "#C59B27", "#263F35"].map(
+                (color) => (
+                  <button
+                    key={color}
+                    type="button"
+                    onClick={() => setInkColor(color)}
+                    className={`h-10 border border-[#14261E]/20 transition-transform hover:scale-95 ${
+                      inkColor === color ? "ring-2 ring-[#C59B27] ring-offset-2" : ""
+                    }`}
+                    style={{ backgroundColor: color }}
+                    aria-label={color}
+                  />
+                ),
+              )}
+            </div>
+          </div>
+        </div>
+
         {/* منصة المعاينة الحية */}
         <div
           className={`mt-4 border border-[#14261E] p-8 transition-colors sm:p-12 ${
@@ -292,37 +481,74 @@ export default function SpecimenLab({
               {t("activeFontLabel")}:{" "}
               {lang === "en" ? activeFont.latinName : activeFont.name}
             </span>
-            <span>{t("labHint")}</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFontSize((size) => Math.max(24, size - 2))}
+                className="icon-button h-8 w-8"
+                aria-label={lang === "en" ? "Decrease size" : "تصغير الحجم"}
+              >
+                <Minus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setFontSize((size) => Math.min(72, size + 2))}
+                className="icon-button h-8 w-8"
+                aria-label={lang === "en" ? "Increase size" : "تكبير الحجم"}
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+              <span className="hidden sm:inline">{t("labHint")}</span>
+            </div>
           </div>
 
           <div
             dir="rtl"
-            style={{ fontSize: `${fontSize}px`, lineHeight: 1.85 }}
-            className={`${activeFont.className} min-h-[160px] break-words text-center`}
+            style={{
+              fontSize: `${fontSize}px`,
+              lineHeight,
+              letterSpacing: `${letterSpacing}px`,
+              textAlign: alignment,
+              color:
+                darkPaper && inkColor === "#14261E"
+                  ? "#FBF9F5"
+                  : inkColor,
+            }}
+            className={`${activeFont.className} min-h-[180px] break-words transition-all duration-300 sm:min-h-[220px]`}
           >
             {renderWithTahmir(text, tahmirEnabled)}
           </div>
 
           <div className="mt-8 border-t border-current/15 pt-4">
-            <label htmlFor="specimen-input" className="sr-only">
-              {t("labPlaceholder")}
-            </label>
-            <input
-              id="specimen-input"
-              type="text"
-              dir="rtl"
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value);
-                if (saveError) setSaveError("");
-              }}
-              placeholder={t("labPlaceholder")}
-              className={`w-full border px-4 py-2.5 text-sm focus:outline-none ${
-                darkPaper
-                  ? "border-[#FBF9F5]/25 bg-[#FBF9F5]/5 text-[#FBF9F5] placeholder:text-[#FBF9F5]/40 focus:border-[#FBF9F5]"
-                  : "border-[#14261E]/25 bg-white text-[#14261E] placeholder:text-[#14261E]/40 focus:border-[#14261E]"
-              }`}
-            />
+            <div className="relative">
+              <label htmlFor="specimen-input" className="sr-only">
+                {t("labPlaceholder")}
+              </label>
+              <textarea
+                id="specimen-input"
+                dir="rtl"
+                rows="2"
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  if (saveError) setSaveError("");
+                }}
+                placeholder={t("labPlaceholder")}
+                className={`w-full resize-none border px-4 py-3 pe-12 text-sm focus:outline-none ${
+                  darkPaper
+                    ? "border-[#FBF9F5]/25 bg-[#FBF9F5]/5 text-[#FBF9F5] placeholder:text-[#FBF9F5]/40 focus:border-[#FBF9F5]"
+                    : "border-[#14261E]/25 bg-white text-[#14261E] placeholder:text-[#14261E]/40 focus:border-[#14261E]"
+                }`}
+              />
+              <button
+                type="button"
+                onClick={handleCopyText}
+                className="absolute end-2 top-2 flex h-9 w-9 items-center justify-center border border-current/15 opacity-70 transition-opacity hover:opacity-100"
+                aria-label={lang === "en" ? "Copy text" : "نسخ النص"}
+              >
+                <Copy className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {saveError && (
@@ -367,13 +593,7 @@ export default function SpecimenLab({
 
               <button
                 type="button"
-                onClick={() =>
-                  onSendToCommission({
-                    customText: text.trim(),
-                    font:
-                      lang === "en" ? activeFont.latinName : activeFont.name,
-                  })
-                }
+                onClick={handleAdoptInCommission}
                 className="inline-flex items-center gap-2 bg-[#9E2A2B] px-4 py-2.5 text-xs font-semibold text-[#FBF9F5] transition-opacity hover:opacity-90"
               >
                 <Send className="h-3.5 w-3.5" />

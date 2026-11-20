@@ -27,6 +27,18 @@ export const FONTS = [
   },
 ];
 
+export const PRESET_TEXTS = [
+  { id: "ambition", label: "العزم والطموح", text: "عَلَى قَدْرِ أَهْلِ الْعَزْمِ تَأْتِي الْعَزَائِمُ" },
+  { id: "loyalty", label: "العهد والوفاء", text: "وَمَا نَيْلُ الْمَطَالِبِ بِالتَّـمَنِّي وَلَكِنْ تُؤْخَذُ الدُّنْيَا غِلَابَا" },
+  { id: "wisdom", label: "الحكمة", text: "مَنْ عَرَفَ قَدْرَ النَّفْسِ عَظُّمَتْ هِمَّتُهُ" },
+];
+
+export const PAPER_TYPES = [
+  { id: "cotton", label: "ورق قطني فاخر 320 جم" },
+  { id: "deckle", label: "ورق يدوي بحواف خشنة" },
+  { id: "obsidian", label: "ورق أسود ملكي فاخر" },
+];
+
 export const INITIAL_PRODUCTS = [
   {
     id: "prod-01",

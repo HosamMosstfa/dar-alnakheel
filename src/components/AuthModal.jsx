@@ -22,7 +22,11 @@ export default function AuthModal({ initialMode = "login", onClose }) {
     setSubmitting(true);
     setErrorMsg("");
     try {
-      await signIn({ email: demoEmail, password: "DemoPassword123!" });
+      await signIn({
+        email: demoEmail,
+        password: "DemoPassword123!",
+        demo: true,
+      });
       showToast(
         lang === "en"
           ? "Signed in to demo workspace"
@@ -62,7 +66,7 @@ export default function AuthModal({ initialMode = "login", onClose }) {
       onClick={onClose}
     >
       <div
-        className="animate-modal-pop w-full max-w-md border border-[#14261E] bg-[#FBF9F5] p-6 shadow-2xl sm:p-8"
+        className="animate-modal-pop max-h-[92vh] w-full max-w-md overflow-y-auto border border-[#14261E] bg-[#FBF9F5] p-5 shadow-2xl sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#14261E]/15 pb-4">

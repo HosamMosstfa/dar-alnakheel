@@ -53,7 +53,7 @@ export async function createProduct(payload) {
   };
 
   if (isSupabaseConfigured && supabase) {
-    await supabase.from("products").insert([
+    const { error } = await supabase.from("products").insert([
       {
         title: item.title,
         category: item.category,
@@ -66,6 +66,7 @@ export async function createProduct(payload) {
         is_active: item.isActive,
       },
     ]);
+    if (error) throw new Error(error.message);
     return item;
   }
 
@@ -76,7 +77,7 @@ export async function createProduct(payload) {
 
 export async function updateProduct(id, payload) {
   if (isSupabaseConfigured && supabase) {
-    await supabase
+    const { error } = await supabase
       .from("products")
       .update({
         title: payload.title,
@@ -89,6 +90,7 @@ export async function updateProduct(id, payload) {
         is_active: payload.isActive !== false,
       })
       .eq("id", id);
+    if (error) throw new Error(error.message);
     return;
   }
 
@@ -102,7 +104,8 @@ export async function updateProduct(id, payload) {
 
 export async function deleteProduct(id) {
   if (isSupabaseConfigured && supabase) {
-    await supabase.from("products").delete().eq("id", id);
+    const { error } = await supabase.from("products").delete().eq("id", id);
+    if (error) throw new Error(error.message);
     return;
   }
   const filtered = getLocalProducts().filter((p) => p.id !== id);

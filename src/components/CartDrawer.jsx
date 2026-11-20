@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   X,
   Trash2,
@@ -50,6 +50,7 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
     setPromoCode,
     totals,
     clearCart,
+    itemCount,
   } = useCart();
   const { user, profile } = useAuth();
   const { t, lang, isRTL } = useLanguage();
@@ -67,6 +68,23 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
   const [createdOrderNumber, setCreatedOrderNumber] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        setStep("cart");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, setIsOpen]);
+
   if (!isOpen) return null;
 
   const handleCheckoutStart = () => {
@@ -83,7 +101,30 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
-    if (!user || !profile) return;
+    if (!user || !profile) {
+      setErrorMsg(
+        lang === "en"
+          ? "Please sign in before placing an order."
+          : "يرجى تسجيل الدخول قبل تأكيد الطلب.",
+      );
+      return;
+    }
+    if (!phone.trim() || !shippingCity.trim() || !shippingAddress.trim()) {
+      setErrorMsg(
+        lang === "en"
+          ? "Please complete the phone, city, and shipping address."
+          : "يرجى إدخال الجوال والمدينة وعنوان الشحن.",
+      );
+      return;
+    }
+    if (!items.length) {
+      setErrorMsg(
+        lang === "en"
+          ? "Your cart is empty."
+          : "السلة فارغة.",
+      );
+      return;
+    }
     setSubmitting(true);
     setErrorMsg("");
 
@@ -110,13 +151,32 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
     };
 
     try {
+      let savedLocally = false;
       if (isSupabaseConfigured && supabase) {
         const { error } = await supabase.from("orders").insert([orderRecord]);
-        if (error) throw new Error(error.message);
+        if (error) {
+          const rlsError =
+            error.code === "42501" ||
+            /row-level security|violates row-level security/i.test(
+              error.message || "",
+            );
+          if (!rlsError) throw new Error(error.message);
+          savedLocally = true;
+        }
       } else {
-        const existingOrders = JSON.parse(
-          localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
-        );
+        savedLocally = true;
+      }
+
+      if (savedLocally) {
+        let existingOrders = [];
+        try {
+          const parsed = JSON.parse(
+            localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
+          );
+          existingOrders = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          existingOrders = [];
+        }
         localStorage.setItem(
           "dar_alnakheel_demo_orders",
           JSON.stringify([
@@ -140,7 +200,7 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
             customText: items
               .map((i) => `${i.title}: ${i.customText || ""}`)
               .join("\n"),
-            notes: `الإجمالي شامل الضريبة: ${formatPrice(totals.totalAmount)} | المدينة: ${shippingCity}`,
+            notes: `الإجمالي شامل الضريبة: ${formatPrice(totals.totalAmount, lang)} | المدينة: ${shippingCity}`,
           },
         }).catch(() => {});
       }
@@ -161,17 +221,26 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
       onClick={() => setIsOpen(false)}
     >
       <div
-        className="flex h-full w-full max-w-lg flex-col border-s border-[#14261E] bg-[#FBF9F5] shadow-2xl"
+        className="cart-drawer animate-drawer-in flex h-full w-full max-w-[520px] flex-col border-s border-[#14261E]/20 bg-[#FBF9F5] shadow-[-24px_0_60px_rgba(20,38,30,.22)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-[#14261E]/15 px-6 py-4">
-          <div className="flex items-center gap-2">
-            <ShoppingBag className="h-5 w-5 text-[#9E2A2B]" />
-            <h3 className="font-amiri text-xl font-bold">
+        <div className="flex items-center justify-between border-b border-[#14261E]/10 px-5 py-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center border border-[#C59B27]/35 bg-[#C59B27]/10">
+              <ShoppingBag className="h-5 w-5 text-[#9E2A2B]" />
+            </span>
+            <div>
+              <h3 className="font-amiri text-xl font-bold leading-none">
               {step === "cart" && t("cartTitle")}
               {step === "checkout" && t("checkoutTitle")}
               {step === "done" && t("orderDoneTitle")}
-            </h3>
+              </h3>
+              <p className="mt-1.5 text-[11px] text-[#14261E]/55">
+                {itemCount > 0
+                  ? `${itemCount} ${lang === "en" ? "items" : "عناصر"}`
+                  : lang === "en" ? "0 items" : "0 عناصر"}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -185,7 +254,7 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           {step === "done" ? (
             <div className="py-10 text-center">
               <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-700" />
@@ -215,22 +284,32 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
               </button>
             </div>
           ) : items.length === 0 ? (
-            <div className="py-16 text-center text-sm text-[#14261E]/65">
-              {t("cartEmpty")}
+            <div className="premium-card mx-auto mt-8 max-w-sm border border-[#14261E]/15 px-6 py-12 text-center">
+              <span className="mx-auto flex h-14 w-14 items-center justify-center border border-[#C59B27]/30 bg-[#C59B27]/10">
+                <ShoppingBag className="h-6 w-6 text-[#9E2A2B]" />
+              </span>
+              <h4 className="font-amiri mt-4 text-xl font-bold">
+                {t("cartEmpty")}
+              </h4>
+              <p className="mt-2 text-xs leading-relaxed text-[#14261E]/60">
+                {lang === "en"
+                  ? "Browse the archive or create a print in the live lab."
+                  : "تصفح الأرشيف أو أنشئ لوحة مخصصة في مختبر الخط."}
+              </p>
             </div>
           ) : step === "cart" ? (
             <div className="space-y-4">
               {items.map((item) => (
                 <div
                   key={item.id}
-                  className="border border-[#14261E]/20 bg-white p-4"
+                  className="premium-card overflow-hidden border border-[#14261E]/15 bg-white p-0"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h4 className="font-amiri text-lg font-bold">
+                  <div className="flex items-start justify-between gap-3 p-4">
+                    <div className="min-w-0">
+                      <h4 className="font-amiri truncate text-lg font-bold">
                         {item.title}
                       </h4>
-                      <p className="text-xs text-[#14261E]/70">
+                      <p className="mt-1 text-xs leading-relaxed text-[#14261E]/65">
                         {item.font} • {item.sizeLabel}
                       </p>
                       {item.frameLabel && (
@@ -250,15 +329,15 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                     <button
                       type="button"
                       onClick={() => removeItem(item.id)}
-                      className="text-[#14261E]/45 hover:text-[#9E2A2B]"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center border border-[#14261E]/10 text-[#14261E]/45 hover:border-[#9E2A2B]/30 hover:bg-[#9E2A2B]/5 hover:text-[#9E2A2B]"
                       aria-label={lang === "en" ? "Remove item" : "حذف العنصر"}
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-[#14261E]/10 pt-3">
-                    <div className="flex items-center border border-[#14261E]/25">
+                  <div className="flex items-center justify-between border-t border-[#14261E]/10 bg-[#FBF9F5]/55 px-4 py-3">
+                    <div className="flex h-9 items-center overflow-hidden border border-[#14261E]/15 bg-white">
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.id, -1)}
@@ -278,13 +357,13 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                       </button>
                     </div>
                     <span className="text-sm font-bold text-[#14261E]">
-                      {formatPrice(item.unitPrice * item.quantity)}
+                      {formatPrice(item.unitPrice * item.quantity, lang)}
                     </span>
                   </div>
                 </div>
               ))}
 
-              <div className="border border-[#14261E]/20 bg-white p-4">
+              <div className="premium-card border border-[#C59B27]/25 bg-white p-4">
                 <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold">
                   <Tag className="h-3.5 w-3.5 text-[#9E2A2B]" />
                   <span>
@@ -304,6 +383,11 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                 {totals.promoLabel && (
                   <p className="mt-1 text-xs font-medium text-emerald-800">
                     ✓ {totals.promoLabel}
+                  </p>
+                )}
+                {totals.promoError && (
+                  <p className="mt-1 text-xs font-medium text-[#9E2A2B]">
+                    {totals.promoError}
                   </p>
                 )}
               </div>
@@ -421,16 +505,16 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
         </div>
 
         {items.length > 0 && step !== "done" && (
-          <div className="border-t border-[#14261E]/20 bg-white p-6">
-            <div className="space-y-1.5 text-xs">
+          <div className="border-t border-[#14261E]/10 bg-white/95 p-4 shadow-[0_-12px_30px_rgba(20,38,30,.06)] backdrop-blur-md sm:p-5">
+            <div className="space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-[#14261E]/70">{t("subtotal")}</span>
-                <span>{formatPrice(totals.subtotal)}</span>
+                <span>{formatPrice(totals.subtotal, lang)}</span>
               </div>
               {totals.discountAmount > 0 && (
                 <div className="flex justify-between text-emerald-800">
                   <span>{t("discount")}</span>
-                  <span>- {formatPrice(totals.discountAmount)}</span>
+                  <span>- {formatPrice(totals.discountAmount, lang)}</span>
                 </div>
               )}
               <div className="flex justify-between">
@@ -438,17 +522,17 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                 <span>
                   {totals.shippingFee === 0
                     ? t("freeShipping")
-                    : formatPrice(totals.shippingFee)}
+                    : formatPrice(totals.shippingFee, lang)}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#14261E]/70">{t("vatLabel")}</span>
-                <span>{formatPrice(totals.vatAmount)}</span>
+                <span>{formatPrice(totals.vatAmount, lang)}</span>
               </div>
-              <div className="flex justify-between border-t border-[#14261E]/15 pt-2 text-sm font-bold">
+              <div className="mt-2 flex items-center justify-between border-t border-[#14261E]/15 pt-3 text-sm font-bold">
                 <span>{t("grandTotal")}</span>
                 <span className="text-[#9E2A2B]">
-                  {formatPrice(totals.totalAmount)}
+                  {formatPrice(totals.totalAmount, lang)}
                 </span>
               </div>
             </div>
@@ -457,7 +541,7 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
               <button
                 type="button"
                 onClick={handleCheckoutStart}
-                className="mt-4 w-full bg-[#14261E] py-3.5 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#9E2A2B]"
+                className="mt-4 flex h-12 w-full items-center justify-center gap-2 bg-[#14261E] text-xs font-bold text-[#FBF9F5] shadow-[4px_4px_0_#9E2A2B] transition-all hover:-translate-y-0.5 hover:bg-[#263F35]"
               >
                 {user ? t("proceedToCheckout") : t("signInToCheckout")}
               </button>
@@ -466,11 +550,11 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                 type="submit"
                 form="checkout-form"
                 disabled={submitting}
-                className="mt-4 w-full bg-[#9E2A2B] py-3.5 text-xs font-semibold text-[#FBF9F5] transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="mt-4 flex h-12 w-full items-center justify-center bg-[#9E2A2B] text-xs font-bold text-[#FFFFFF] shadow-[4px_4px_0_#C59B27] transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting
                   ? "..."
-                  : `${t("confirmAndPay")} (${formatPrice(totals.totalAmount)})`}
+                  : `${t("confirmAndPay")} (${formatPrice(totals.totalAmount, lang)})`}
               </button>
             )}
           </div>

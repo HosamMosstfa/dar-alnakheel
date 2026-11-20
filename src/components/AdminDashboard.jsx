@@ -12,6 +12,11 @@ import {
   X,
   Eye,
   EyeOff,
+  User,
+  MapPin,
+  Phone,
+  Calendar,
+  ChevronDown,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
 import { ORDER_STATUS_META } from "../data/catalog.js";
@@ -46,15 +51,56 @@ const EMPTY_PRODUCT = {
   isActive: true,
 };
 
+const STATUS_BADGE_STYLES = {
+  pending: "border-[#C59B27]/40 bg-[#C59B27]/12 text-[#7A5A11]",
+  processing: "border-sky-700/30 bg-sky-50 text-sky-900",
+  shipped: "border-indigo-700/30 bg-indigo-50 text-indigo-900",
+  completed: "border-[#14261E]/30 bg-[#14261E]/10 text-[#14261E]",
+  cancelled: "border-[#9E2A2B]/35 bg-[#9E2A2B]/10 text-[#9E2A2B]",
+};
+
+const INPUT_LABEL_CLASS =
+  "mb-1.5 flex items-center justify-between text-[11px] font-bold tracking-wide text-[#14261E]/75";
+
+const INPUT_SHELL_BASE =
+  "flex h-11 w-full items-center overflow-hidden border bg-white shadow-[inset_0_1px_2px_rgba(20,38,30,0.04)] transition-all duration-150 focus-within:ring-2";
+
+const INPUT_SHELL_DEFAULT =
+  "border-[#14261E]/22 hover:border-[#14261E]/45 focus-within:border-[#14261E] focus-within:ring-[#14261E]/10";
+
+const INPUT_SHELL_DIRTY =
+  "border-[#C59B27] bg-[#C59B27]/[0.03] focus-within:border-[#C59B27] focus-within:ring-[#C59B27]/15";
+
 async function getOrdersList() {
   if (isSupabaseConfigured && supabase) {
     const { data } = await supabase
       .from("orders")
       .select("*")
       .order("created_at", { ascending: false });
-    return data || [];
+    const remoteOrders = data || [];
+    let localOrders;
+    try {
+      const parsed = JSON.parse(
+        localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
+      );
+      localOrders = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      localOrders = [];
+    }
+    const remoteKeys = new Set(remoteOrders.map((order) => order.order_number));
+    return [
+      ...remoteOrders,
+      ...localOrders.filter((order) => !remoteKeys.has(order.order_number)),
+    ];
   }
-  return JSON.parse(localStorage.getItem("dar_alnakheel_demo_orders") || "[]");
+  try {
+    const parsed = JSON.parse(
+      localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
+    );
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 export default function AdminDashboard({ onBackToStore }) {
@@ -71,18 +117,26 @@ export default function AdminDashboard({ onBackToStore }) {
   const [productForm, setProductForm] = useState(EMPTY_PRODUCT);
   const [showProductModal, setShowProductModal] = useState(false);
   const [savingProduct, setSavingProduct] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      getOrdersList(),
-      fetchProducts({ includeInactive: true }),
-    ]).then(([ordersData, productsData]) => {
-      if (active) {
-        setOrders(ordersData);
-        setProducts(productsData);
-      }
-    });
+    Promise.all([getOrdersList(), fetchProducts({ includeInactive: true })])
+      .then(([ordersData, productsData]) => {
+        if (active) {
+          setOrders(ordersData);
+          setProducts(productsData);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setLoadError(error?.message || "تعذر تحميل بيانات لوحة الإدارة.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingData(false);
+      });
     return () => {
       active = false;
     };
@@ -91,7 +145,11 @@ export default function AdminDashboard({ onBackToStore }) {
   const handleUpdateOrder = async (orderId, updates) => {
     setSavingId(orderId);
     try {
-      if (isSupabaseConfigured && supabase) {
+      const targetOrder = orders.find((order) => order.id === orderId);
+      const isLocalOrder =
+        !targetOrder || String(targetOrder.id || "").startsWith("ord-");
+
+      if (isSupabaseConfigured && supabase && !isLocalOrder) {
         const { error } = await supabase
           .from("orders")
           .update({ ...updates, updated_at: nowIsoString() })
@@ -99,14 +157,23 @@ export default function AdminDashboard({ onBackToStore }) {
         if (error) throw new Error(error.message);
         setOrders(await getOrdersList());
       } else {
-        const updated = orders.map((o) =>
-          o.id === orderId ? { ...o, ...updates } : o,
+        let storedLocal = [];
+        try {
+          const parsed = JSON.parse(
+            localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
+          );
+          storedLocal = Array.isArray(parsed) ? parsed : [];
+        } catch {
+          storedLocal = [];
+        }
+        const updated = storedLocal.map((order) =>
+          order.id === orderId ? { ...order, ...updates } : order,
         );
         localStorage.setItem(
           "dar_alnakheel_demo_orders",
           JSON.stringify(updated),
         );
-        setOrders(updated);
+        setOrders(await getOrdersList());
       }
       showToast(lang === "en" ? "Order updated" : "تم تحديث الطلب بنجاح");
     } catch (err) {
@@ -162,7 +229,10 @@ export default function AdminDashboard({ onBackToStore }) {
       : orders.filter((o) => o.status === filterStatus);
 
   return (
-    <section className="animate-fade-up mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <section
+      id="admin-dashboard"
+      className="admin-dashboard animate-fade-up mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:py-12"
+    >
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#14261E]/15 pb-6">
         <div className="flex items-center gap-3">
           <BarChart3 className="h-7 w-7 text-[#9E2A2B]" />
@@ -183,20 +253,20 @@ export default function AdminDashboard({ onBackToStore }) {
         </button>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="border border-[#14261E] bg-[#14261E] p-6 text-[#FBF9F5] shadow-[4px_4px_0px_0px_#9E2A2B]">
+      <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+        <div className="admin-stat admin-stat-primary border border-[#14261E] bg-[#14261E] p-5 text-[#FBF9F5] shadow-[4px_4px_0px_0px_#9E2A2B] sm:p-6">
           <span className="text-xs opacity-75">{t("totalRevenue")}</span>
           <p className="font-amiri mt-2 text-3xl font-bold">
             {formatPrice(totalRevenue, lang)}
           </p>
         </div>
-        <div className="border border-[#14261E]/25 bg-white p-6">
+        <div className="admin-stat border border-[#14261E]/25 bg-white p-5 sm:p-6">
           <span className="text-xs text-[#14261E]/65">{t("activeOrders")}</span>
           <p className="font-amiri mt-2 text-3xl font-bold text-[#9E2A2B]">
             {activeCount}
           </p>
         </div>
-        <div className="border border-[#14261E]/25 bg-white p-6">
+        <div className="admin-stat border border-[#14261E]/25 bg-white p-5 sm:p-6">
           <span className="text-xs text-[#14261E]/65">{t("collectedVat")}</span>
           <p className="font-amiri mt-2 text-3xl font-bold">
             {formatPrice(totalVat, lang)}
@@ -255,6 +325,21 @@ export default function AdminDashboard({ onBackToStore }) {
 
       {activeTab === "orders" ? (
         <>
+          {loadingData && (
+            <div className="mt-6 grid gap-4">
+              {[1, 2].map((item) => (
+                <div
+                  key={item}
+                  className="h-48 animate-pulse border border-[#14261E]/15 bg-white/60"
+                />
+              ))}
+            </div>
+          )}
+          {loadError && (
+            <div className="mt-6 border border-[#9E2A2B]/30 bg-[#9E2A2B]/5 p-5 text-sm text-[#9E2A2B]">
+              {loadError}
+            </div>
+          )}
           <div className="mt-6 flex flex-wrap gap-2">
             <button
               type="button"
@@ -283,11 +368,13 @@ export default function AdminDashboard({ onBackToStore }) {
             ))}
           </div>
 
-          <div className="mt-6 space-y-4">
+          <div className="mt-6 space-y-5">
             {visibleOrders.length === 0 ? (
-              <div className="border border-[#14261E]/20 bg-white p-10 text-center text-sm">
-                {t("noOrdersYet")}
-              </div>
+              loadingData ? null : loadError ? null : (
+                <div className="border border-[#14261E]/20 bg-white p-8 text-center text-sm text-[#14261E]/65">
+                  {t("noOrdersYet")}
+                </div>
+              )
             ) : (
               visibleOrders.map((order) => (
                 <AdminOrderRow
@@ -304,86 +391,120 @@ export default function AdminDashboard({ onBackToStore }) {
         </>
       ) : (
         <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-          {products.map((product) => {
-            const cardFont = resolveCalligraphyFont(
-              product.fontClass || product.script,
-            );
-            return (
-              <div
-                key={product.id}
-                className="letterpress-card border border-[#14261E]/25 bg-white p-5"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-xs font-semibold text-[#9E2A2B]">
-                      {product.category}
-                    </span>
-                    <h3 className="font-amiri mt-1 text-xl font-bold">
-                      {product.title}
-                    </h3>
-                  </div>
-                  <strong className="font-amiri text-lg">
-                    {formatPrice(product.basePrice, lang)}
-                  </strong>
-                </div>
-
+          {loadingData
+            ? [1, 2].map((item) => (
                 <div
-                  dir="rtl"
-                  className="my-3 border border-[#14261E]/10 bg-[#FBF9F5] p-3 text-center"
-                >
-                  <p
-                    style={{ fontFamily: cardFont.fontFamily }}
-                    className={`${cardFont.className} text-xl`}
+                  key={item}
+                  className="h-56 animate-pulse border border-[#14261E]/15 bg-white/60"
+                />
+              ))
+            : products.map((product) => {
+                const cardFont = resolveCalligraphyFont(
+                  product.fontClass || product.script,
+                );
+                return (
+                  <div
+                    key={product.id}
+                    className="letterpress-card border border-[#14261E]/25 bg-white p-5"
                   >
-                    {product.excerpt}
-                  </p>
-                </div>
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <span className="text-xs font-semibold text-[#9E2A2B]">
+                          {product.category}
+                        </span>
+                        <h3 className="font-amiri mt-1 text-xl font-bold">
+                          {product.title}
+                        </h3>
+                      </div>
+                      <strong className="font-amiri text-lg">
+                        {formatPrice(product.basePrice, lang)}
+                      </strong>
+                    </div>
 
-                <div className="mt-4 flex justify-end gap-2 border-t border-[#14261E]/10 pt-3">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await updateProduct(product.id, {
-                        ...product,
-                        isActive: !product.isActive,
-                      });
-                      setProducts(
-                        await fetchProducts({ includeInactive: true }),
-                      );
-                    }}
-                    className="inline-flex items-center gap-1 border border-[#14261E]/25 px-2.5 py-1.5 text-xs"
-                  >
-                    {product.isActive ? (
-                      <EyeOff className="h-3.5 w-3.5" />
-                    ) : (
-                      <Eye className="h-3.5 w-3.5" />
-                    )}
-                    <span>{product.isActive ? t("hide") : t("show")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openEditProduct(product)}
-                    className="inline-flex items-center gap-1 bg-[#14261E] px-3 py-1.5 text-xs text-[#FBF9F5]"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span>{t("edit")}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await deleteProduct(product.id);
-                      setProducts(
-                        await fetchProducts({ includeInactive: true }),
-                      );
-                    }}
-                    className="border border-rose-200 p-1.5 text-rose-700"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+                    <div
+                      dir="rtl"
+                      className="my-3 border border-[#14261E]/10 bg-[#FBF9F5] p-3 text-center"
+                    >
+                      <p
+                        style={{ fontFamily: cardFont.fontFamily }}
+                        className={`${cardFont.className} text-xl`}
+                      >
+                        {product.excerpt}
+                      </p>
+                    </div>
+
+                    <div className="mt-4 flex justify-end gap-2 border-t border-[#14261E]/10 pt-3">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await updateProduct(product.id, {
+                              ...product,
+                              isActive: !product.isActive,
+                            });
+                            setProducts(
+                              await fetchProducts({ includeInactive: true }),
+                            );
+                            showToast(
+                              lang === "en"
+                                ? "Product visibility updated"
+                                : "تم تحديث ظهور المنتج",
+                            );
+                          } catch (error) {
+                            showToast(error.message, "error");
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 border border-[#14261E]/25 px-2.5 py-1.5 text-xs"
+                      >
+                        {product.isActive ? (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        ) : (
+                          <Eye className="h-3.5 w-3.5" />
+                        )}
+                        <span>{product.isActive ? t("hide") : t("show")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditProduct(product)}
+                        className="inline-flex items-center gap-1 bg-[#14261E] px-3 py-1.5 text-xs text-[#FBF9F5]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>{t("edit")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              lang === "en"
+                                ? "Delete this product permanently?"
+                                : "هل تريد حذف هذا المنتج نهائياً؟",
+                            )
+                          ) {
+                            return;
+                          }
+                          try {
+                            await deleteProduct(product.id);
+                            setProducts(
+                              await fetchProducts({ includeInactive: true }),
+                            );
+                            showToast(
+                              lang === "en"
+                                ? "Product deleted"
+                                : "تم حذف المنتج",
+                            );
+                          } catch (error) {
+                            showToast(error.message, "error");
+                          }
+                        }}
+                        className="border border-rose-200 p-1.5 text-rose-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
         </div>
       )}
 
@@ -393,110 +514,141 @@ export default function AdminDashboard({ onBackToStore }) {
           onClick={() => setShowProductModal(false)}
         >
           <div
-            className="animate-modal-pop my-8 w-full max-w-xl border border-[#14261E] bg-[#FBF9F5] p-6 shadow-2xl"
+            className="animate-modal-pop my-4 max-h-[92vh] w-full max-w-xl overflow-y-auto border border-[#14261E] bg-[#FBF9F5] p-5 shadow-2xl sm:my-8 sm:p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#14261E]/15 pb-3">
+            <div className="flex items-center justify-between border-b border-[#14261E]/15 pb-3.5">
               <h3 className="font-amiri text-xl font-bold">
-                {t("addNewProduct")}
+                {editingProduct ? t("edit") : t("addNewProduct")}
               </h3>
-              <button type="button" onClick={() => setShowProductModal(false)}>
+              <button
+                type="button"
+                onClick={() => setShowProductModal(false)}
+                className="flex h-8 w-8 items-center justify-center border border-[#14261E]/15 bg-white text-[#14261E]/70 hover:border-[#14261E] hover:text-[#14261E]"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <form
               onSubmit={handleSaveProduct}
-              className="mt-4 space-y-3 text-xs"
+              className="mt-5 space-y-4 text-xs"
             >
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block font-semibold">
-                    {lang === "en" ? "Title" : "العنوان"} *
-                  </label>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.5fr_1fr]">
+                <label className="block">
+                  <span className={INPUT_LABEL_CLASS}>
+                    <span>{lang === "en" ? "Title" : "العنوان"} *</span>
+                  </span>
+                  <div className={`${INPUT_SHELL_BASE} ${INPUT_SHELL_DEFAULT}`}>
+                    <input
+                      type="text"
+                      required
+                      value={productForm.title}
+                      onChange={(e) =>
+                        setProductForm({
+                          ...productForm,
+                          title: e.target.value,
+                        })
+                      }
+                      className="h-full w-full bg-transparent px-3.5 text-xs font-medium text-[#14261E] placeholder:text-[#14261E]/35 focus:outline-none"
+                    />
+                  </div>
+                </label>
+
+                <label className="block">
+                  <span className={INPUT_LABEL_CLASS}>
+                    <span>
+                      {lang === "en" ? "Price (SAR)" : "السعر الأساسي"} *
+                    </span>
+                  </span>
+                  <div className={`${INPUT_SHELL_BASE} ${INPUT_SHELL_DEFAULT}`}>
+                    <input
+                      type="number"
+                      dir="ltr"
+                      required
+                      min="0"
+                      value={productForm.basePrice}
+                      onChange={(e) =>
+                        setProductForm({
+                          ...productForm,
+                          basePrice: Number(e.target.value),
+                        })
+                      }
+                      className="h-full min-w-0 flex-1 bg-transparent px-3.5 text-left font-mono text-sm font-bold tabular-nums text-[#14261E] focus:outline-none"
+                    />
+                    <span className="flex h-full shrink-0 items-center border-s border-[#14261E]/12 bg-[#FBF9F5] px-3 text-[11px] font-bold text-[#14261E]/65">
+                      {lang === "en" ? "SAR" : "ر.س"}
+                    </span>
+                  </div>
+                </label>
+              </div>
+
+              <label className="block">
+                <span className={INPUT_LABEL_CLASS}>
+                  <span>{t("labFontLabel")}</span>
+                </span>
+                <div
+                  className={`relative ${INPUT_SHELL_BASE} ${INPUT_SHELL_DEFAULT}`}
+                >
+                  <select
+                    value={activeModalFont.className}
+                    onChange={(e) => {
+                      const chosen = resolveCalligraphyFont(e.target.value);
+                      setProductForm({
+                        ...productForm,
+                        fontClass: chosen.className,
+                        script: chosen.labelAr,
+                      });
+                    }}
+                    className="h-full w-full appearance-none bg-transparent ps-3.5 pe-10 text-xs font-semibold text-[#14261E] focus:outline-none"
+                  >
+                    {CALLIGRAPHY_FONTS.map((f) => (
+                      <option key={f.id} value={f.className}>
+                        {lang === "en" ? f.labelEn : f.labelAr}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute end-3 h-4 w-4 text-[#14261E]/60" />
+                </div>
+              </label>
+
+              <label className="block">
+                <span className={INPUT_LABEL_CLASS}>
+                  <span>
+                    {lang === "en" ? "Arabic Calligraphic Text" : "النص الخطي"}{" "}
+                    *
+                  </span>
+                </span>
+                <div className="border border-[#14261E]/22 bg-white shadow-[inset_0_1px_2px_rgba(20,38,30,0.04)] transition-all focus-within:border-[#14261E] focus-within:ring-2 focus-within:ring-[#14261E]/10">
                   <input
                     type="text"
+                    dir="rtl"
                     required
-                    value={productForm.title}
-                    onChange={(e) =>
-                      setProductForm({ ...productForm, title: e.target.value })
-                    }
-                    className="w-full border border-[#14261E]/25 bg-white p-2"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block font-semibold">
-                    {lang === "en" ? "Price (SAR)" : "السعر (ر.س)"} *
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min="0"
-                    value={productForm.basePrice}
+                    value={productForm.excerpt}
                     onChange={(e) =>
                       setProductForm({
                         ...productForm,
-                        basePrice: Number(e.target.value),
+                        excerpt: e.target.value,
                       })
                     }
-                    className="w-full border border-[#14261E]/25 bg-white p-2"
+                    style={{ fontFamily: activeModalFont.fontFamily }}
+                    className={`${activeModalFont.className} h-14 w-full bg-transparent px-4 text-xl text-[#14261E] focus:outline-none`}
                   />
                 </div>
-              </div>
+              </label>
 
-              <div>
-                <label className="mb-1 block font-semibold">
-                  {t("labFontLabel")}
-                </label>
-                <select
-                  value={activeModalFont.className}
-                  onChange={(e) => {
-                    const chosen = resolveCalligraphyFont(e.target.value);
-                    setProductForm({
-                      ...productForm,
-                      fontClass: chosen.className,
-                      script: chosen.labelAr,
-                    });
-                  }}
-                  className="w-full border border-[#14261E]/25 bg-white p-2"
-                >
-                  {CALLIGRAPHY_FONTS.map((f) => (
-                    <option key={f.id} value={f.className}>
-                      {lang === "en" ? f.labelEn : f.labelAr}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block font-semibold">
-                  {lang === "en" ? "Arabic Calligraphic Text" : "النص الخطي"} *
-                </label>
-                <input
-                  type="text"
-                  dir="rtl"
-                  required
-                  value={productForm.excerpt}
-                  onChange={(e) =>
-                    setProductForm({ ...productForm, excerpt: e.target.value })
-                  }
-                  style={{ fontFamily: activeModalFont.fontFamily }}
-                  className={`${activeModalFont.className} w-full border border-[#14261E]/25 bg-white p-2.5 text-xl`}
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3">
+              <div className="flex justify-end gap-2.5 border-t border-[#14261E]/12 pt-4">
                 <button
                   type="button"
                   onClick={() => setShowProductModal(false)}
-                  className="border border-[#14261E]/25 px-4 py-2"
+                  className="h-10 border border-[#14261E]/25 bg-white px-5 text-xs font-medium text-[#14261E] hover:border-[#14261E]"
                 >
                   {t("cancel")}
                 </button>
                 <button
                   type="submit"
                   disabled={savingProduct}
-                  className="bg-[#14261E] px-5 py-2 font-semibold text-[#FBF9F5]"
+                  className="h-10 bg-[#14261E] px-6 text-xs font-semibold text-[#FBF9F5] transition-colors hover:bg-[#9E2A2B] disabled:opacity-60"
                 >
                   {t("saveProduct")}
                 </button>
@@ -516,75 +668,280 @@ function AdminOrderRow({ order, saving, lang, t, onSave }) {
   );
   const [totalAmount, setTotalAmount] = useState(order.total_amount);
 
+  useEffect(() => {
+    setStatus(order.status);
+    setTrackingNumber(order.tracking_number || "");
+    setTotalAmount(order.total_amount);
+  }, [order.status, order.tracking_number, order.total_amount]);
+
+  const isStatusDirty = status !== order.status;
+  const isTrackingDirty =
+    trackingNumber.trim() !== (order.tracking_number || "").trim();
+  const isTotalDirty =
+    Number(totalAmount || 0) !== Number(order.total_amount || 0);
+  const hasUnsavedChanges = isStatusDirty || isTrackingDirty || isTotalDirty;
+
+  const parsedDate = order.created_at ? new Date(order.created_at) : null;
+  const formattedDate =
+    parsedDate && !Number.isNaN(parsedDate.getTime())
+      ? parsedDate.toLocaleDateString(lang === "en" ? "en-SA" : "ar-SA", {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        })
+      : null;
+
+  const statusLabel =
+    lang === "en"
+      ? ORDER_STATUS_META[status]?.labelEn || status
+      : ORDER_STATUS_META[status]?.label || status;
+
+  const badgeStyle =
+    STATUS_BADGE_STYLES[status] ||
+    "border-[#C59B27]/35 bg-[#C59B27]/10 text-[#7A5A11]";
+
+  const items = Array.isArray(order.items) ? order.items : [];
+
   return (
-    <div className="border border-[#14261E]/25 bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#14261E]/10 pb-3">
-        <div>
-          <span className="font-mono text-sm font-bold text-[#9E2A2B]">
-            {order.order_number}
+    <article className="admin-order-row overflow-hidden border border-[#14261E]/20 bg-white shadow-[0_1px_3px_rgba(20,38,30,0.05)]">
+      {/* 1. رأس البطاقة: رقم الطلب + التاريخ + شارة الحالة */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#14261E]/10 bg-[#FBF9F5]/85 px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="font-mono text-sm font-bold tracking-wide text-[#9E2A2B]">
+            #{order.order_number}
           </span>
-          <span className="mx-2 font-bold">{order.customer_name}</span>
-          <span className="text-xs opacity-70">{order.shipping_city}</span>
+          {formattedDate && (
+            <span className="inline-flex items-center gap-1.5 border-s border-[#14261E]/15 ps-3 text-xs text-[#14261E]/60">
+              <Calendar className="h-3.5 w-3.5 shrink-0" />
+              <span>{formattedDate}</span>
+            </span>
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={status}
-            onChange={(e) => setStatus(e.target.value)}
-            className="border border-[#14261E]/25 bg-[#FBF9F5] px-2.5 py-1.5 text-xs"
-          >
-            {Object.entries(ORDER_STATUS_META).map(([key, meta]) => (
-              <option key={key} value={key}>
-                {lang === "en" ? meta.labelEn : meta.label}
-              </option>
+        <span
+          className={`inline-flex items-center border px-2.5 py-1 text-xs font-bold ${badgeStyle}`}
+        >
+          {statusLabel}
+        </span>
+      </div>
+
+      {/* 2. المحتوى الرئيسي: بيانات العميل + لوحة إدارة الطلب */}
+      <div className="grid grid-cols-1 gap-5 p-4 sm:p-5 lg:grid-cols-12 lg:items-start">
+        {/* بيانات العميل والتوصيل */}
+        <div className="space-y-3 lg:col-span-4">
+          <div className="text-[11px] font-bold tracking-wide text-[#14261E]/55">
+            {lang === "en" ? "Customer & Shipping" : "بيانات العميل والتوصيل"}
+          </div>
+
+          <div className="space-y-2.5 text-xs text-[#14261E]">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-[#14261E]/12 bg-[#FBF9F5] text-[#9E2A2B]">
+                <User className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-sm font-bold">
+                {order.customer_name || "—"}
+              </span>
+            </div>
+
+            {order.customer_phone && (
+              <div className="flex items-center gap-2.5 text-[#14261E]/85">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-[#14261E]/12 bg-[#FBF9F5] text-[#14261E]/65">
+                  <Phone className="h-3.5 w-3.5" />
+                </span>
+                <span dir="ltr" className="font-mono text-xs">
+                  {order.customer_phone}
+                </span>
+              </div>
+            )}
+
+            <div className="flex items-start gap-2.5 text-[#14261E]/85">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center border border-[#14261E]/12 bg-[#FBF9F5] text-[#14261E]/65">
+                <MapPin className="h-3.5 w-3.5" />
+              </span>
+              <span className="pt-1 leading-relaxed">
+                {[order.shipping_city, order.shipping_address]
+                  .filter(Boolean)
+                  .join(" — ") || "—"}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* لوحة تحديث حالة الطلب والشحن */}
+        <div className="border border-[#14261E]/15 bg-[#FBF9F5]/75 p-4 sm:p-5 lg:col-span-8">
+          <div className="mb-3.5 flex items-center justify-between gap-2 border-b border-[#14261E]/10 pb-2.5">
+            <span className="text-[11px] font-bold tracking-wide text-[#14261E]/65">
+              {lang === "en" ? "Order Controls" : "تحديث حالة الطلب والشحن"}
+            </span>
+            {hasUnsavedChanges && (
+              <span className="border border-[#C59B27]/50 bg-[#C59B27]/15 px-2 py-0.5 text-[10px] font-bold text-[#7A5A11]">
+                {lang === "en" ? "Unsaved changes" : "تعديلات غير محفوظة"}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12 xl:grid-cols-[minmax(175px,1.05fr)_minmax(240px,1.65fr)_minmax(150px,0.85fr)_auto] xl:items-end">
+            {/* 1. حالة الطلب — عرض متوسط متناسب مع نص الحالة */}
+            <label className="block sm:col-span-5 xl:col-auto">
+              <span className={INPUT_LABEL_CLASS}>
+                <span>{lang === "en" ? "Order Status" : "حالة الطلب"}</span>
+              </span>
+              <div
+                className={`relative ${INPUT_SHELL_BASE} ${
+                  isStatusDirty ? INPUT_SHELL_DIRTY : INPUT_SHELL_DEFAULT
+                }`}
+              >
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="h-full w-full cursor-pointer appearance-none bg-transparent ps-3.5 pe-10 text-xs font-semibold text-[#14261E] focus:outline-none"
+                >
+                  {Object.entries(ORDER_STATUS_META).map(([key, meta]) => (
+                    <option key={key} value={key}>
+                      {lang === "en" ? meta.labelEn : meta.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute end-3 h-4 w-4 text-[#14261E]/60" />
+              </div>
+            </label>
+
+            {/* 2. رقم تتبع الشحنة — المساحة الأكبر لاستيعاب أرقام البوليصات الطويلة */}
+            <label className="block sm:col-span-7 xl:col-auto">
+              <span className={INPUT_LABEL_CLASS}>
+                <span>
+                  {lang === "en" ? "Tracking Number" : "رقم تتبع الشحنة"}
+                </span>
+              </span>
+              <div
+                className={`${INPUT_SHELL_BASE} ${
+                  isTrackingDirty ? INPUT_SHELL_DIRTY : INPUT_SHELL_DEFAULT
+                }`}
+              >
+                <span className="flex h-full shrink-0 items-center border-e border-[#14261E]/12 bg-[#FBF9F5] px-3 text-[#14261E]/60">
+                  <Truck className="h-4 w-4" />
+                </span>
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={trackingNumber}
+                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  placeholder={t("trackingNumber") || "e.g. SMSA-948201"}
+                  className="h-full min-w-0 flex-1 bg-transparent px-3 text-left font-mono text-xs font-medium text-[#14261E] placeholder:font-sans placeholder:text-[#14261E]/35 focus:outline-none"
+                />
+                {trackingNumber && (
+                  <button
+                    type="button"
+                    onClick={() => setTrackingNumber("")}
+                    aria-label={lang === "en" ? "Clear tracking" : "مسح الرقم"}
+                    className="me-1.5 flex h-6 w-6 shrink-0 items-center justify-center text-[#14261E]/40 hover:bg-[#14261E]/5 hover:text-[#9E2A2B]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </label>
+
+            {/* 3. المبلغ الإجمالي — عرض رقمي مدمج وموزون */}
+            <label className="block sm:col-span-5 xl:col-auto">
+              <span className={INPUT_LABEL_CLASS}>
+                <span>
+                  {lang === "en" ? "Total Amount" : "المبلغ الإجمالي"}
+                </span>
+              </span>
+              <div
+                className={`${INPUT_SHELL_BASE} ${
+                  isTotalDirty ? INPUT_SHELL_DIRTY : INPUT_SHELL_DEFAULT
+                }`}
+              >
+                <input
+                  type="number"
+                  dir="ltr"
+                  min="0"
+                  step="0.01"
+                  value={totalAmount}
+                  onChange={(e) => setTotalAmount(Number(e.target.value))}
+                  className="h-full min-w-0 flex-1 bg-transparent px-3 text-left font-mono text-sm font-bold tabular-nums text-[#14261E] focus:outline-none"
+                />
+                <span className="flex h-full shrink-0 items-center border-s border-[#14261E]/12 bg-[#FBF9F5] px-3 text-[11px] font-bold text-[#14261E]/70">
+                  {lang === "en" ? "SAR" : "ر.س"}
+                </span>
+              </div>
+            </label>
+
+            {/* 4. زر الحفظ — بحجمه الطبيعي في نهاية الصف */}
+            <div className="flex sm:col-span-7 sm:items-end sm:justify-end xl:col-auto">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  onSave({
+                    status,
+                    tracking_number: trackingNumber.trim(),
+                    total_amount: Math.max(0, Number(totalAmount || 0)),
+                  })
+                }
+                className={`inline-flex h-11 w-full items-center justify-center gap-2 px-5 text-xs font-bold tracking-wide text-[#FBF9F5] transition-all duration-150 disabled:opacity-60 sm:w-auto sm:min-w-[132px] ${
+                  hasUnsavedChanges
+                    ? "bg-[#9E2A2B] shadow-[0_2px_6px_rgba(158,42,43,0.28)] hover:bg-[#14261E]"
+                    : "bg-[#14261E] hover:bg-[#9E2A2B]"
+                }`}
+              >
+                <Save className="h-4 w-4 shrink-0" />
+                <span>{saving ? "..." : t("save")}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. تفاصيل المنتجات المطلوبة */}
+      <div className="border-t border-[#14261E]/10 bg-[#FBF9F5]/45 px-4 py-3.5 sm:px-5">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#14261E]/65">
+          <span>
+            {lang === "en"
+              ? `Order Items (${items.length})`
+              : `المنتجات المطلوبة (${items.length})`}
+          </span>
+          {Number(order.vat_amount) > 0 && (
+            <span>
+              {lang === "en" ? "Includes VAT: " : "شامل الضريبة: "}
+              {formatPrice(order.vat_amount, lang)}
+            </span>
+          )}
+        </div>
+
+        {items.length > 0 ? (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((item, idx) => (
+              <div
+                key={`${item.title || "item"}-${idx}`}
+                className="flex items-center justify-between gap-3 border border-[#14261E]/12 bg-white px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-semibold text-[#14261E]">
+                    {item.title || "—"}
+                  </p>
+                  {item.sizeLabel && (
+                    <p className="mt-0.5 text-[11px] text-[#14261E]/60">
+                      {item.sizeLabel}
+                    </p>
+                  )}
+                </div>
+                <span className="shrink-0 border border-[#14261E]/15 bg-[#FBF9F5] px-2 py-0.5 font-mono text-[11px] font-bold text-[#14261E]">
+                  × {item.quantity || 1}
+                </span>
+              </div>
             ))}
-          </select>
-
-          <div className="flex items-center border border-[#14261E]/25 bg-[#FBF9F5] px-2">
-            <Truck className="h-3.5 w-3.5 opacity-60" />
-            <input
-              type="text"
-              dir="ltr"
-              value={trackingNumber}
-              onChange={(e) => setTrackingNumber(e.target.value)}
-              placeholder={t("trackingNumber")}
-              className="w-24 bg-transparent px-1.5 py-1.5 text-left text-xs focus:outline-none"
-            />
           </div>
-
-          <input
-            type="number"
-            dir="ltr"
-            value={totalAmount}
-            onChange={(e) => setTotalAmount(Number(e.target.value))}
-            className="w-20 border border-[#14261E]/25 bg-[#FBF9F5] px-2 py-1.5 text-left text-xs font-bold"
-          />
-
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() =>
-              onSave({
-                status,
-                tracking_number: trackingNumber,
-                total_amount: totalAmount,
-              })
-            }
-            className="inline-flex items-center gap-1 bg-[#14261E] px-3 py-1.5 text-xs font-semibold text-[#FBF9F5] hover:bg-[#9E2A2B]"
-          >
-            <Save className="h-3.5 w-3.5" />
-            <span>{saving ? "..." : t("save")}</span>
-          </button>
-        </div>
+        ) : (
+          <p className="text-xs text-[#14261E]/50">
+            {lang === "en"
+              ? "No item details recorded."
+              : "لا توجد تفاصيل منتجات مسجلة."}
+          </p>
+        )}
       </div>
-
-      <div className="mt-2.5 space-y-1 text-xs">
-        {(order.items || []).map((item, idx) => (
-          <div key={idx}>
-            • {item.title} × {item.quantity} ({item.sizeLabel})
-          </div>
-        ))}
-      </div>
-    </div>
+    </article>
   );
 }

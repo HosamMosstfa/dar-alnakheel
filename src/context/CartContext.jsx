@@ -17,6 +17,8 @@ const PROMO_STORAGE_KEY = "dar_alnakheel_promo_v1";
 
 function sanitizeCartItem(raw) {
   if (!raw || typeof raw !== "object") return null;
+  const quantity = Number(raw.quantity);
+  const unitPrice = Number(raw.unitPrice);
   return {
     id: raw.id || generateId("cart"),
     title: String(raw.title || "مقتنى خطي"),
@@ -25,8 +27,10 @@ function sanitizeCartItem(raw) {
     frameLabel: String(raw.frameLabel || ""),
     paperLabel: String(raw.paperLabel || ""),
     customText: String(raw.customText || ""),
-    unitPrice: Math.max(0, Number(raw.unitPrice || 0)),
-    quantity: Math.max(1, Math.min(99, Number(raw.quantity || 1))),
+    unitPrice: Number.isFinite(unitPrice) ? Math.max(0, unitPrice) : 0,
+    quantity: Number.isFinite(quantity)
+      ? Math.max(1, Math.min(99, Math.trunc(quantity)))
+      : 1,
   };
 }
 

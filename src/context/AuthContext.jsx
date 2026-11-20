@@ -149,6 +149,8 @@ export function AuthProvider({ children }) {
 
   const signIn = useCallback(
     async (emailOrPayload, passwordArg) => {
+      const isDemoPayload =
+        typeof emailOrPayload === "object" && emailOrPayload.demo === true;
       const email =
         typeof emailOrPayload === "object"
           ? String(emailOrPayload.email || "").trim()
@@ -167,6 +169,12 @@ export function AuthProvider({ children }) {
         const existing = users.find(
           (u) => u.email.toLowerCase() === email.toLowerCase(),
         );
+        if (!existing && !isDemoPayload) {
+          throw new Error("هذا الحساب غير مسجّل. أنشئ حساباً جديداً أولاً.");
+        }
+        if (existing && !isDemoPayload && existing.password !== password) {
+          throw new Error("كلمة المرور غير صحيحة.");
+        }
         const uid = `demo-${Math.random().toString(36).slice(2, 10)}`;
         const demoUser = existing
           ? { id: existing.id, email: existing.email }
