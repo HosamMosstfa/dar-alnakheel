@@ -28,15 +28,15 @@ export const FONTS = [
 ];
 
 export const PRESET_TEXTS = [
-  { id: "ambition", label: "العزم والطموح", text: "عَلَى قَدْرِ أَهْلِ الْعَزْمِ تَأْتِي الْعَزَائِمُ" },
-  { id: "loyalty", label: "العهد والوفاء", text: "وَمَا نَيْلُ الْمَطَالِبِ بِالتَّـمَنِّي وَلَكِنْ تُؤْخَذُ الدُّنْيَا غِلَابَا" },
-  { id: "wisdom", label: "الحكمة", text: "مَنْ عَرَفَ قَدْرَ النَّفْسِ عَظُّمَتْ هِمَّتُهُ" },
+  { id: "ambition", label: "العزم والطموح", labelEn: "Resolve & Ambition", text: "عَلَى قَدْرِ أَهْلِ الْعَزْمِ تَأْتِي الْعَزَائِمُ" },
+  { id: "loyalty", label: "العهد والوفاء", labelEn: "Covenant & Loyalty", text: "وَمَا نَيْلُ الْمَطَالِبِ بِالتَّـمَنِّي وَلَكِنْ تُؤْخَذُ الدُّنْيَا غِلَابَا" },
+  { id: "wisdom", label: "الحكمة", labelEn: "Wisdom", text: "مَنْ عَرَفَ قَدْرَ النَّفْسِ عَظُّمَتْ هِمَّتُهُ" },
 ];
 
 export const PAPER_TYPES = [
-  { id: "cotton", label: "ورق قطني فاخر 320 جم" },
-  { id: "deckle", label: "ورق يدوي بحواف خشنة" },
-  { id: "obsidian", label: "ورق أسود ملكي فاخر" },
+  { id: "cotton", label: "ورق قطني فاخر 320 جم", labelEn: "Premium cotton 320gsm" },
+  { id: "deckle", label: "ورق يدوي بحواف خشنة", labelEn: "Handmade deckle-edge paper" },
+  { id: "obsidian", label: "ورق أسود ملكي فاخر", labelEn: "Royal obsidian stock" },
 ];
 
 export const INITIAL_PRODUCTS = [

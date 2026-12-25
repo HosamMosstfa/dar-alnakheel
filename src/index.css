@@ -37,6 +37,10 @@
     font-family: var(--font-sans);
   }
 
+  section[id] {
+    scroll-margin-top: 5.5rem;
+  }
+
   body {
     min-width: 320px;
     min-height: 100vh;

@@ -6,7 +6,7 @@ import {
   useEffect,
   useCallback,
 } from "react";
-import { TRANSLATIONS } from "../data/translations.js";
+import { TRANSLATIONS } from "../data/translations.mjs";
 
 const LanguageContext = createContext(null);
 const LANG_STORAGE_KEY = "dar_alnakheel_lang_v1";

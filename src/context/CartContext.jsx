@@ -7,7 +7,7 @@ import {
   useMemo,
   useCallback,
 } from "react";
-import { calculateCartTotals } from "../utils/pricing.js";
+import { calculateCartTotals } from "../utils/pricing.mjs";
 import { generateId } from "../utils/idGenerator.js";
 import { useLanguage } from "./LanguageContext.jsx";
 
@@ -27,9 +27,20 @@ function sanitizeCartItem(raw) {
     frameLabel: String(raw.frameLabel || ""),
     paperLabel: String(raw.paperLabel || ""),
     customText: String(raw.customText || ""),
+    productId: raw.productId ? String(raw.productId) : "",
+    sizeId: String(raw.sizeId || ""),
+    frameId: String(raw.frameId || ""),
+    paperId: String(raw.paperId || ""),
+    tahmir: Boolean(raw.tahmir),
+    fontId: String(raw.fontId || ""),
+    inkColor: String(raw.inkColor || ""),
+    darkPaper: Boolean(raw.darkPaper),
+    alignment: String(raw.alignment || ""),
+    fontSize: Number.isFinite(Number(raw.fontSize)) ? Number(raw.fontSize) : 0,
+    lineHeight: Number.isFinite(Number(raw.lineHeight)) ? Number(raw.lineHeight) : 0,
     unitPrice: Number.isFinite(unitPrice) ? Math.max(0, unitPrice) : 0,
     quantity: Number.isFinite(quantity)
-      ? Math.max(1, Math.min(99, Math.trunc(quantity)))
+      ? Math.max(1, Math.min(20, Math.trunc(quantity)))
       : 1,
   };
 }
@@ -71,6 +82,20 @@ export function CartProvider({ children }) {
     }
   }, [promoCode]);
 
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === CART_STORAGE_KEY) {
+        try {
+          const parsed = JSON.parse(e.newValue || "[]");
+          if (Array.isArray(parsed)) setItems(parsed.map(sanitizeCartItem).filter(Boolean));
+        } catch { /* ignore */ }
+      }
+      if (e.key === PROMO_STORAGE_KEY) setPromoCode(e.newValue || "");
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   const addItem = useCallback((newItem) => {
     const sanitized = sanitizeCartItem({
       ...newItem,
@@ -81,11 +106,16 @@ export function CartProvider({ children }) {
     setItems((prev) => {
       const existingIndex = prev.findIndex(
         (item) =>
-          item.title === sanitized.title &&
-          item.font === sanitized.font &&
-          item.sizeLabel === sanitized.sizeLabel &&
-          item.frameLabel === sanitized.frameLabel &&
-          item.paperLabel === sanitized.paperLabel &&
+          item.productId === sanitized.productId &&
+          item.sizeId === sanitized.sizeId &&
+          item.frameId === sanitized.frameId &&
+          item.paperId === sanitized.paperId &&
+          item.tahmir === sanitized.tahmir &&
+          item.fontId === sanitized.fontId &&
+          item.inkColor === sanitized.inkColor &&
+          item.darkPaper === sanitized.darkPaper &&
+          item.alignment === sanitized.alignment &&
+          item.fontSize === sanitized.fontSize &&
           item.customText === sanitized.customText &&
           item.unitPrice === sanitized.unitPrice,
       );
@@ -94,7 +124,7 @@ export function CartProvider({ children }) {
         updated[existingIndex] = {
           ...updated[existingIndex],
           quantity: Math.min(
-            99,
+            20,
             updated[existingIndex].quantity + sanitized.quantity,
           ),
         };
@@ -109,10 +139,12 @@ export function CartProvider({ children }) {
       prev
         .map((item) => {
           if (item.id !== id) return item;
-          const nextQty = item.quantity + Number(delta || 0);
+          const step = Number(delta);
+          if (!Number.isFinite(step)) return item;
+          const nextQty = item.quantity + Math.trunc(step);
           return nextQty <= 0
             ? null
-            : { ...item, quantity: Math.min(99, nextQty) };
+            : { ...item, quantity: Math.min(20, nextQty) };
         })
         .filter(Boolean),
     );

@@ -7,6 +7,7 @@ import {
   Feather,
 } from "lucide-react";
 import { useLanguage } from "../context/LanguageContext.jsx";
+import { renderWithTahmir } from "../utils/diacritics.jsx";
 
 export default function HeroSection() {
   const { t, lang } = useLanguage();
@@ -88,9 +89,9 @@ export default function HeroSection() {
                 dir="rtl"
                 className="font-amiri mt-5 text-2xl leading-loose text-[#14261E] sm:text-3xl"
               >
-                وَمَا نَيْلُ الْمَطَالِبِ بِالتَّمَنِّي
+                {renderWithTahmir("وَمَا نَيْلُ الْمَطَالِبِ بِالتَّمَنِّي")}
                 <br />
-                وَلَكِنْ تُؤْخَذُ الدُّنْيَا غِلَابَا
+                {renderWithTahmir("وَلَكِنْ تُؤْخَذُ الدُّنْيَا غِلَابَا")}
               </p>
               <div className="mt-6 border-t border-[#14261E]/15 pt-3 text-[11px] text-[#14261E]/65">
                 {lang === "en"

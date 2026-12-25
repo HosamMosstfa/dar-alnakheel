@@ -13,16 +13,16 @@ import {
   FileText,
   Bookmark,
 } from "lucide-react";
-import { FONTS, PAPER_TYPES } from "../data/catalog.js";
+import { FONTS, PAPER_TYPES } from "../data/catalog.mjs";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import {
   getInitialEmailConfig,
   sendCommissionEmail,
   buildMailtoLink,
-} from "../utils/emailService.js";
+} from "../utils/emailService.mjs";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
-import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.mjs";
 
 const PROJECT_TYPES = [
   "طباعة معلقة شعرية خاصة",
@@ -112,6 +112,7 @@ export default function CommissionForm({ prefillData = null }) {
     setStatus({ type: "idle", message: "" });
     setStep(1);
     setDraftSaved(false);
+    try { localStorage.removeItem("dar_alnakheel_commission_draft"); } catch { /* ignore */ }
   };
 
   const saveDraft = () => {
@@ -137,18 +138,26 @@ export default function CommissionForm({ prefillData = null }) {
     }
   };
 
+  const contactError = () => {
+    if (!formData.name.trim() || !formData.email.trim() || !formData.phone.trim()) {
+      return lang === "en" ? "Complete your name, email, and phone before continuing." : "أكمل الاسم والبريد ورقم الجوال قبل المتابعة.";
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      return lang === "en" ? "Enter a valid email address." : "أدخل بريدًا إلكترونيًا صحيحًا.";
+    }
+    if (!/^[+0-9][0-9\s-]{7,19}$/.test(formData.phone.trim())) {
+      return lang === "en" ? "Enter a valid phone number." : "أدخل رقم جوال صحيحًا.";
+    }
+    if (formData.name.trim().length > 120 || formData.customText.length > 4000 || formData.notes.length > 4000) {
+      return lang === "en" ? "One of the fields is too long." : "أحد الحقول أطول من المسموح.";
+    }
+    return "";
+  };
+
   const validateStep = (nextStep) => {
     if (nextStep === 2) {
-      if (!formData.name.trim() || !formData.email.trim() || !formData.phone.trim()) {
-        setStatus({
-          type: "error",
-          message:
-            lang === "en"
-              ? "Complete your name, email, and phone before continuing."
-              : "أكمل الاسم والبريد ورقم الجوال قبل المتابعة.",
-        });
-        return false;
-      }
+      const err = contactError();
+      if (err) { setStatus({ type: "error", message: err }); return false; }
     }
     if (nextStep === 3 && !formData.customText.trim()) {
       setStatus({
@@ -165,20 +174,9 @@ export default function CommissionForm({ prefillData = null }) {
   };
 
   const validateNavigation = (targetStep) => {
-    if (
-      targetStep >= 2 &&
-      (!formData.name.trim() ||
-        !formData.email.trim() ||
-        !formData.phone.trim())
-    ) {
-      setStatus({
-        type: "error",
-        message:
-          lang === "en"
-            ? "Complete your name, email, and phone before continuing."
-            : "أكمل الاسم والبريد ورقم الجوال قبل المتابعة.",
-      });
-      return false;
+    if (targetStep >= 2) {
+      const err = contactError();
+      if (err) { setStatus({ type: "error", message: err }); return false; }
     }
     if (targetStep >= 3 && !formData.customText.trim()) {
       setStatus({
@@ -215,18 +213,9 @@ export default function CommissionForm({ prefillData = null }) {
       if (validateNavigation(nextStep)) setStep(nextStep);
       return;
     }
-    if (
-      !formData.name.trim() ||
-      !formData.email.trim() ||
-      !formData.phone.trim()
-    ) {
-      setStatus({
-        type: "error",
-        message:
-          lang === "en"
-            ? "Please complete your name, email, and phone."
-            : "يرجى إدخال الاسم والبريد ورقم الجوال.",
-      });
+    const contactErr = contactError();
+    if (contactErr) {
+      setStatus({ type: "error", message: contactErr });
       return;
     }
     if (!formData.customText.trim()) {
@@ -284,28 +273,33 @@ export default function CommissionForm({ prefillData = null }) {
     try {
       const requestRecord = {
         user_id: user?.id || null,
-        customer_name: formData.name,
-        customer_email: formData.email,
-        customer_phone: formData.phone,
+        customer_name: formData.name.trim(),
+        customer_email: formData.email.trim(),
+        customer_phone: formData.phone.trim(),
         project_type: formData.projectType,
         preferred_font: formData.font,
         suggested_paper: formData.paper,
         artwork_size: formData.size === "custom" ? formData.customSize : formData.size,
         deadline: formData.deadline,
-        custom_text: formData.customText,
-        notes: formData.notes,
+        custom_text: formData.customText.trim(),
+        notes: formData.notes.trim(),
         status: "new",
         created_at: new Date().toISOString(),
       };
 
+      let savedToDatabase = false;
       if (isSupabaseConfigured && supabase) {
-        try {
-          await supabase
-            .from("commission_requests")
-            .insert([requestRecord]);
-        } catch {
-          // The local draft and email fallback remain available if the optional table is unavailable.
+        const { error } = await supabase
+          .from("commission_requests")
+          .insert([requestRecord]);
+        if (error) {
+          throw new Error(
+            lang === "en"
+              ? "We could not save your request. Please try again or use the email button."
+              : "تعذر حفظ طلبك. حاول مرة أخرى أو استخدم زر البريد.",
+          );
         }
+        savedToDatabase = true;
       }
 
       localStorage.setItem(
@@ -335,9 +329,14 @@ export default function CommissionForm({ prefillData = null }) {
         type: "success",
         message:
           lang === "en"
-            ? "Your request was sent successfully. Our team will reach out within 24 hours."
-            : "تم إرسال طلبك بنجاح عبر البريد الإلكتروني. سيتواصل معك فريق الدار خلال ٢٤ ساعة.",
+            ? savedToDatabase
+              ? "Your request was saved and emailed to the studio."
+              : "Your request was emailed to the studio."
+            : savedToDatabase
+              ? "تم حفظ طلبك وإرساله إلى بريد الدار."
+              : "تم إرسال طلبك إلى بريد الدار.",
       });
+      try { localStorage.removeItem("dar_alnakheel_commission_draft"); } catch { /* ignore */ }
       showToast(
         lang === "en"
           ? "Commission request sent"
@@ -456,7 +455,7 @@ export default function CommissionForm({ prefillData = null }) {
                     <div className="sm:col-span-2">
                       <label className="mb-2 block text-xs font-bold">{t("projectType")}</label>
                       <select name="projectType" value={formData.projectType} onChange={handleChange} className="field-control">
-                        {PROJECT_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
+                        {PROJECT_TYPES.map((type) => <option key={type} value={type}>{lang === "en" ? ({ "طباعة معلقة شعرية خاصة": "Bespoke poetry broadside", "تصميم هوية بصرية وخط مخصص": "Brand identity & custom lettering", "طلب حزمة عينات ورقية (Sample Kit)": "Paper sample kit", "تخطيط وطباعة كتاب أو ديوان": "Book / diwan design & print" }[type] || type) : type}</option>)}
                       </select>
                     </div>
                   </div>
@@ -480,7 +479,7 @@ export default function CommissionForm({ prefillData = null }) {
                         <label className="mb-2 block text-xs font-bold">{t("suggestedPaper")}</label>
                         <select name="paper" value={formData.paper} onChange={handleChange} className="field-control">
                           {PAPER_TYPES.map((paper) => (
-                            <option key={paper.id} value={paper.label}>{paper.label}</option>
+                            <option key={paper.id} value={lang === "en" ? paper.labelEn || paper.label : paper.label}>{lang === "en" ? paper.labelEn || paper.label : paper.label}</option>
                           ))}
                         </select>
                       </div>
@@ -537,11 +536,11 @@ export default function CommissionForm({ prefillData = null }) {
                     </div>
                     <div>
                       <label className="mb-2 block text-xs font-bold">{t("customTextLabel")} *</label>
-                      <textarea name="customText" dir="rtl" rows="5" required value={formData.customText} onChange={handleChange} className="field-control font-amiri text-xl leading-loose" />
+                      <textarea name="customText" dir="rtl" rows="5" required maxLength={4000} value={formData.customText} onChange={handleChange} className="field-control font-amiri text-xl leading-loose" />
                     </div>
                     <div>
                       <label className="mb-2 block text-xs font-bold">{t("notesLabel")}</label>
-                      <textarea name="notes" rows="3" value={formData.notes} onChange={handleChange} className="field-control" />
+                      <textarea name="notes" rows="3" maxLength={4000} value={formData.notes} onChange={handleChange} className="field-control" />
                     </div>
                   </div>
                 )}

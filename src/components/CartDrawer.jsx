@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   X,
   Trash2,
@@ -13,12 +13,12 @@ import { useCart } from "../context/CartContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
-import { formatPrice } from "../utils/pricing.js";
-import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { formatPrice } from "../utils/pricing.mjs";
+import { supabase, isSupabaseConfigured, isDemoMode } from "../lib/supabase.mjs";
 import {
   getInitialEmailConfig,
   sendCommissionEmail,
-} from "../utils/emailService.js";
+} from "../utils/emailService.mjs";
 
 function generateOrderNumber() {
   const year = new Date().getFullYear();
@@ -69,6 +69,7 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
   const [submitting, setSubmitting] = useState(false);
   const [createdOrderNumber, setCreatedOrderNumber] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -103,12 +104,25 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
 
   const handlePlaceOrder = async (e) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     if (!user || !profile) {
       setErrorMsg(
         lang === "en"
           ? "Please sign in before placing an order."
           : "يرجى تسجيل الدخول قبل تأكيد الطلب.",
       );
+      return;
+    }
+    if (totals.promoError) {
+      setErrorMsg(lang === "en" ? "Remove or fix the promo code before ordering." : "احذف كود الخصم أو صححه قبل تأكيد الطلب.");
+      return;
+    }
+    if (!/^[+0-9][0-9\s-]{7,19}$/.test(phone.trim())) {
+      setErrorMsg(lang === "en" ? "Enter a valid phone number." : "أدخل رقم جوال صحيحًا.");
+      return;
+    }
+    if (paymentMethod === "cod" && !["الدمام", "الخبر", "الظهران", "Dammam", "Khobar", "Al Khobar", "Dhahran"].some((c) => shippingCity.trim().toLowerCase().includes(c.toLowerCase()))) {
+      setErrorMsg(lang === "en" ? "Cash on delivery is available in Dammam, Khobar, and Dhahran only." : "الدفع عند الاستلام متاح في الدمام والخبر والظهران فقط.");
       return;
     }
     if (!phone.trim() || !shippingCity.trim() || !shippingAddress.trim()) {
@@ -137,10 +151,21 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
     ) {
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     setErrorMsg("");
 
-    const orderNumber = generateOrderNumber();
+    // Idempotency: reuse the same order number for retries of the same cart,
+    // so a lost response cannot create a duplicate order (unique in DB).
+    const cartSignature = JSON.stringify(items.map((i) => [i.productId, i.sizeId, i.frameId, i.paperId, i.customText, i.quantity, i.unitPrice]));
+    let orderNumber;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("dar_alnakheel_pending_order") || "null");
+      orderNumber = saved?.signature === cartSignature ? saved.orderNumber : generateOrderNumber();
+      sessionStorage.setItem("dar_alnakheel_pending_order", JSON.stringify({ signature: cartSignature, orderNumber }));
+    } catch {
+      orderNumber = generateOrderNumber();
+    }
     const orderRecord = {
       order_number: orderNumber,
       user_id: user.id,
@@ -166,17 +191,22 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
       let savedLocally = false;
       if (isSupabaseConfigured && supabase) {
         const { error } = await supabase.from("orders").insert([orderRecord]);
-        if (error) {
-          const rlsError =
-            error.code === "42501" ||
-            /row-level security|violates row-level security/i.test(
-              error.message || "",
-            );
-          if (!rlsError) throw new Error(error.message);
-          savedLocally = true;
+        if (error && error.code !== "23505") {
+          // Never pretend an order reached the shop when it did not.
+          throw new Error(
+            lang === "en"
+              ? "We could not save your order. Please try again."
+              : "تعذر حفظ الطلب. حاول مرة أخرى.",
+          );
         }
-      } else {
+      } else if (isDemoMode) {
         savedLocally = true;
+      } else {
+        throw new Error(
+          lang === "en"
+            ? "Ordering is not enabled yet: the database is not connected."
+            : "الطلب غير مفعّل بعد لأن قاعدة البيانات غير مربوطة بالموقع.",
+        );
       }
 
       if (savedLocally) {
@@ -217,12 +247,14 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
         }).catch(() => {});
       }
 
+      try { sessionStorage.removeItem("dar_alnakheel_pending_order"); } catch { /* ignore */ }
       setCreatedOrderNumber(orderNumber);
       clearCart();
       setStep("done");
     } catch (err) {
       setErrorMsg(err.message);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -230,7 +262,7 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-[#14261E]/70 backdrop-blur-xs"
-      onClick={() => setIsOpen(false)}
+      onClick={() => { setIsOpen(false); setStep("cart"); }}
     >
       <div
         className="cart-drawer animate-drawer-in flex h-full w-full max-w-[520px] flex-col border-s border-[#14261E]/20 bg-[#FBF9F5] shadow-[-24px_0_60px_rgba(20,38,30,.22)]"
@@ -392,8 +424,8 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                   <Tag className="h-3.5 w-3.5 text-[#9E2A2B]" />
                   <span>
                     {lang === "en"
-                      ? "Promo Code (try NAKHEEL10 or VIP20)"
-                      : "كود الخصم (جرّب NAKHEEL10 أو VIP20)"}
+                      ? "Promo Code"
+                      : "كود الخصم"}
                   </span>
                 </label>
                 <input
@@ -401,7 +433,7 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                   dir="ltr"
                   value={promoCode}
                   onChange={(e) => setPromoCode(e.target.value)}
-                  placeholder="NAKHEEL10"
+                  placeholder=""
                   className="w-full border border-[#14261E]/25 bg-[#FBF9F5] px-3 py-2 text-left text-xs uppercase focus:border-[#14261E] focus:outline-none"
                 />
                 {totals.promoLabel && (
@@ -488,15 +520,15 @@ export default function CartDrawer({ onOpenAuth, onOrderSuccess }) {
                       id: "mada_applepay",
                       label:
                         lang === "en"
-                          ? "Mada / Apple Pay / Credit Card"
-                          : "بطاقة مدى / Apple Pay / بطاقة ائتمانية",
+                          ? "Card payment link (sent after we confirm your order)"
+                          : "رابط دفع بالبطاقة (يُرسل بعد تأكيد الطلب)",
                     },
                     {
                       id: "bank_transfer",
                       label:
                         lang === "en"
-                          ? "Bank Transfer (AlRajhi / SNB)"
-                          : "تحويل بنكي لحساب الدار (مصرف الراجحي / الأهلي)",
+                          ? "Bank transfer (details sent after confirmation)"
+                          : "تحويل بنكي (تُرسل البيانات بعد تأكيد الطلب)",
                     },
                     {
                       id: "cod",

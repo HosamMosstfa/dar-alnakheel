@@ -1,4 +1,4 @@
-import { FONTS } from "../data/catalog.js";
+import { FONTS } from "../data/catalog.mjs";
 
 export const CALLIGRAPHY_FONTS = FONTS.map((f) => ({
   id: f.id,

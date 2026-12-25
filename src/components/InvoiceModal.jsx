@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { X, Printer, ReceiptText } from "lucide-react";
-import { formatPrice } from "../utils/pricing.js";
+import { formatPrice } from "../utils/pricing.mjs";
 import { useLanguage } from "../context/LanguageContext.jsx";
-import { ORDER_STATUS_META } from "../data/catalog.js";
+import { ORDER_STATUS_META } from "../data/catalog.mjs";
 
 export default function InvoiceModal({ order, onClose }) {
   const { t, lang, isRTL } = useLanguage();

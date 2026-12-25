@@ -18,9 +18,9 @@ import {
   Calendar,
   ChevronDown,
 } from "lucide-react";
-import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
-import { ORDER_STATUS_META } from "../data/catalog.js";
-import { formatPrice } from "../utils/pricing.js";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.mjs";
+import { ORDER_STATUS_META } from "../data/catalog.mjs";
+import { formatPrice } from "../utils/pricing.mjs";
 import { nowIsoString } from "../utils/idGenerator.js";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
@@ -29,11 +29,11 @@ import {
   createProduct,
   updateProduct,
   deleteProduct,
-} from "../utils/productsService.js";
+} from "../utils/productsService.mjs";
 import {
   CALLIGRAPHY_FONTS,
   resolveCalligraphyFont,
-} from "../utils/fontHelper.js";
+} from "../utils/fontHelper.mjs";
 
 const EMPTY_PRODUCT = {
   title: "",
@@ -78,21 +78,8 @@ async function getOrdersList() {
       .select("*")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    const remoteOrders = data || [];
-    let localOrders;
-    try {
-      const parsed = JSON.parse(
-        localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
-      );
-      localOrders = Array.isArray(parsed) ? parsed : [];
-    } catch {
-      localOrders = [];
-    }
-    const remoteKeys = new Set(remoteOrders.map((order) => order.order_number));
-    return [
-      ...remoteOrders,
-      ...localOrders.filter((order) => !remoteKeys.has(order.order_number)),
-    ];
+    // Real mode shows database orders only; demo orders never mix in.
+    return data || [];
   }
   try {
     const parsed = JSON.parse(
@@ -230,14 +217,15 @@ export default function AdminDashboard({ onBackToStore }) {
 
   const activeModalFont = resolveCalligraphyFont(productForm.fontClass);
 
+  // Revenue counts fulfilled orders only, not pending or cancelled ones.
   const totalRevenue = orders
-    .filter((o) => o.status !== "cancelled")
+    .filter((o) => ["shipped", "completed"].includes(o.status))
     .reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
   const activeCount = orders.filter(
     (o) => !["completed", "cancelled"].includes(o.status),
   ).length;
   const totalVat = orders
-    .filter((o) => o.status !== "cancelled")
+    .filter((o) => ["shipped", "completed"].includes(o.status))
     .reduce((sum, o) => sum + Number(o.vat_amount || 0), 0);
 
   const visibleOrders =
@@ -701,14 +689,12 @@ function AdminOrderRow({ order, saving, lang, t, confirmAction, onSave }) {
   const [trackingNumber, setTrackingNumber] = useState(
     order.tracking_number || "",
   );
-  const [totalAmount, setTotalAmount] = useState(order.total_amount);
+  const [rowError, setRowError] = useState("");
 
   const isStatusDirty = status !== order.status;
   const isTrackingDirty =
     trackingNumber.trim() !== (order.tracking_number || "").trim();
-  const isTotalDirty =
-    Number(totalAmount || 0) !== Number(order.total_amount || 0);
-  const hasUnsavedChanges = isStatusDirty || isTrackingDirty || isTotalDirty;
+  const hasUnsavedChanges = isStatusDirty || isTrackingDirty;
 
   const parsedDate = order.created_at ? new Date(order.created_at) : null;
   const formattedDate =
@@ -855,6 +841,7 @@ function AdminOrderRow({ order, saving, lang, t, confirmAction, onSave }) {
                   dir="ltr"
                   value={trackingNumber}
                   onChange={(e) => setTrackingNumber(e.target.value)}
+                  maxLength={80}
                   placeholder={t("trackingNumber") || "e.g. SMSA-948201"}
                   className="h-full min-w-0 flex-1 bg-transparent px-3 text-left font-mono text-xs font-medium text-[#14261E] placeholder:font-sans placeholder:text-[#14261E]/35 focus:outline-none"
                 />
@@ -880,16 +867,16 @@ function AdminOrderRow({ order, saving, lang, t, confirmAction, onSave }) {
               </span>
               <div
                 className={`${INPUT_SHELL_BASE} ${
-                  isTotalDirty ? INPUT_SHELL_DIRTY : INPUT_SHELL_DEFAULT
+                  INPUT_SHELL_DEFAULT
                 }`}
               >
                 <input
-                  type="number"
+                  type="text"
                   dir="ltr"
-                  min="0"
-                  step="0.01"
-                  value={totalAmount}
-                  onChange={(e) => setTotalAmount(Number(e.target.value))}
+                  readOnly
+                  aria-readonly="true"
+                  title={lang === "en" ? "Order totals are fixed at checkout" : "إجمالي الطلب ثابت من وقت إنشاء الطلب"}
+                  value={Number(order.total_amount || 0).toFixed(2)}
                   className="h-full min-w-0 flex-1 bg-transparent px-3 text-left font-mono text-sm font-bold tabular-nums text-[#14261E] focus:outline-none"
                 />
                 <span className="flex h-full shrink-0 items-center border-s border-[#14261E]/12 bg-[#FBF9F5] px-3 text-[11px] font-bold text-[#14261E]/70">
@@ -905,6 +892,11 @@ function AdminOrderRow({ order, saving, lang, t, confirmAction, onSave }) {
                 disabled={saving}
                 onClick={async () => {
                   if (!hasUnsavedChanges) return;
+                  if (status === "shipped" && !trackingNumber.trim()) {
+                    setRowError(lang === "en" ? "Enter a tracking number before marking the order as shipped." : "أدخل رقم التتبع قبل تعليم الطلب كمشحون.");
+                    return;
+                  }
+                  setRowError("");
                   if (
                     !(await confirmAction(
                       t("confirmOrderUpdate", {
@@ -918,7 +910,6 @@ function AdminOrderRow({ order, saving, lang, t, confirmAction, onSave }) {
                   onSave({
                     status,
                     tracking_number: trackingNumber.trim(),
-                    total_amount: Math.max(0, Number(totalAmount || 0)),
                   });
                 }}
                 className={`inline-flex h-11 w-full items-center justify-center gap-2 px-5 text-xs font-bold tracking-wide text-[#FBF9F5] transition-all duration-150 disabled:opacity-60 sm:w-auto sm:min-w-[132px] ${
@@ -932,6 +923,9 @@ function AdminOrderRow({ order, saving, lang, t, confirmAction, onSave }) {
               </button>
             </div>
           </div>
+          {rowError && (
+            <p role="alert" className="mt-3 text-xs font-semibold text-[#9E2A2B]">{rowError}</p>
+          )}
         </div>
       </div>
 

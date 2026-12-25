@@ -72,7 +72,8 @@ export function calculateCustomItemPrice({
   const frame = FRAME_OPTIONS.find((f) => f.id === frameId) || FRAME_OPTIONS[0];
   const paper = PAPER_OPTIONS.find((p) => p.id === paperId) || PAPER_OPTIONS[0];
 
-  const scaledBase = Math.round(Number(basePrice || 280) * size.multiplier);
+  const safeBase = Number.isFinite(Number(basePrice)) ? Math.max(0, Number(basePrice)) : 0;
+  const scaledBase = Math.round(safeBase * size.multiplier);
   const tahmirFee = tahmir ? 35 : 0;
   return scaledBase + frame.extra + paper.extra + tahmirFee;
 }
@@ -107,18 +108,6 @@ export function calculateCartTotals(items = [], promoCode = "", lang = "ar") {
         lang === "en"
           ? "10% Heritage Discount Applied"
           : "تم تطبيق خصم 10% (NAKHEEL10)";
-    } else if (code === "VIP20") {
-      discountAmount = Math.round(subtotal * 0.2);
-      promoLabel =
-        lang === "en"
-          ? "20% Collector Discount Applied"
-          : "تم تطبيق خصم كبار المقتنين 20%";
-    } else if (code === "DAMMAM50" && subtotal >= 250) {
-      discountAmount = 50;
-      promoLabel =
-        lang === "en"
-          ? "50 SAR Dammam Press Discount"
-          : "تم تطبيق خصم 50 ر.س الفوري";
     } else {
       promoError =
         lang === "en"

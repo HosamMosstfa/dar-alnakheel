@@ -12,10 +12,10 @@ import {
 import { useAuth } from "../context/AuthContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
-import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
-import { ORDER_STATUS_META } from "../data/catalog.js";
-import { formatPrice } from "../utils/pricing.js";
-import { resolveCalligraphyFont } from "../utils/fontHelper.js";
+import { supabase, isSupabaseConfigured } from "../lib/supabase.mjs";
+import { ORDER_STATUS_META } from "../data/catalog.mjs";
+import { formatPrice } from "../utils/pricing.mjs";
+import { resolveCalligraphyFont } from "../utils/fontHelper.mjs";
 import InvoiceModal from "./InvoiceModal.jsx";
 
 const DEMO_SPECIMENS_KEY = "dar_alnakheel_demo_specimens";
@@ -55,6 +55,17 @@ export default function CustomerDashboard({
   const [savingProfile, setSavingProfile] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
+  const [profileSyncedFor, setProfileSyncedFor] = useState(null);
+
+  // The profile may arrive after first render; sync the form once per user
+  // so stale empty values can never overwrite the stored profile.
+  if (profile && user && profileSyncedFor !== user.id) {
+    setFullName(profile.full_name || "");
+    setPhone(profile.phone || "");
+    setCity(profile.city || "الدمام");
+    setAddress(profile.address || "");
+    setProfileSyncedFor(user.id);
+  }
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
@@ -85,31 +96,7 @@ export default function CustomerDashboard({
           showToast(specimensRes.error.message, "error");
         }
         if (active) {
-          let localOrders = [];
-          try {
-            const parsed = JSON.parse(
-              localStorage.getItem("dar_alnakheel_demo_orders") || "[]",
-            );
-            localOrders = Array.isArray(parsed)
-              ? parsed.filter(
-                  (order) =>
-                    order.user_id === user.id ||
-                    order.customer_email === user.email,
-                )
-              : [];
-          } catch {
-            localOrders = [];
-          }
-          const remoteOrders = ordersRes.data || [];
-          const remoteKeys = new Set(
-            remoteOrders.map((order) => order.order_number),
-          );
-          setOrders(sortOrdersNewestFirst([
-            ...remoteOrders,
-            ...localOrders.filter(
-              (order) => !remoteKeys.has(order.order_number),
-            ),
-          ]));
+          setOrders(sortOrdersNewestFirst(ordersRes.data || []));
           setSpecimens(specimensRes.error ? [] : specimensRes.data || []);
         }
       } else {
@@ -134,11 +121,11 @@ export default function CustomerDashboard({
         if (active) {
           setOrders(sortOrdersNewestFirst(
             allOrders.filter(
-              (o) => o.user_id === user.id || o.customer_email === user.email,
+              (o) => o.user_id === user.id,
             ),
           ));
           setSpecimens(
-            allSpecs.filter((s) => !s.user_id || s.user_id === user.id),
+            allSpecs.filter((s) => s.user_id === user.id),
           );
         }
       }

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Eye } from "lucide-react";
-import { fetchProducts } from "../utils/productsService.js";
-import { formatPrice } from "../utils/pricing.js";
+import { fetchProducts } from "../utils/productsService.mjs";
+import { calculateCustomItemPrice, formatPrice } from "../utils/pricing.mjs";
 import { useLanguage } from "../context/LanguageContext.jsx";
 
 export default function ArchiveSection({ onSelectArtwork }) {
@@ -64,6 +64,7 @@ export default function ArchiveSection({ onSelectArtwork }) {
                 key={cat.key}
                 type="button"
                 onClick={() => setActiveCategory(cat.key)}
+                aria-pressed={activeCategory === cat.key}
                 className={`border px-3.5 py-1.5 text-xs font-medium transition-colors ${
                   activeCategory === cat.key
                     ? "border-[#14261E] bg-[#14261E] text-[#FBF9F5]"
@@ -105,15 +106,19 @@ export default function ArchiveSection({ onSelectArtwork }) {
               <article
                 key={artwork.id}
                 onClick={() => onSelectArtwork(artwork)}
+                role="button"
+                tabIndex={0}
+                aria-label={lang === "en" && artwork.titleEn ? artwork.titleEn : artwork.title}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelectArtwork(artwork); } }}
                 style={{
                   animationDelay: `${Math.min(index * 70, 280)}ms`,
                 }}
                 className="stagger-card letterpress-card group cursor-pointer border border-[#14261E]/20 bg-white p-5 sm:p-7"
               >
                 <div className="flex items-center justify-between text-xs text-[#14261E]/65">
-                  <span>{artwork.category}</span>
+                  <span>{lang === "en" ? ({ "معلقات شعرية": "Poetry broadsides", "هويات بصرية": "Brand identities", "إصدارات محدودة": "Limited editions" }[artwork.category] || artwork.category) : artwork.category}</span>
                   <span className="font-bold text-[#9E2A2B]">
-                    {t("startsFrom")} {formatPrice(artwork.basePrice, lang)}
+                    {t("startsFrom")} {formatPrice(artwork.category === "هويات بصرية" ? artwork.basePrice : calculateCustomItemPrice({ basePrice: artwork.basePrice, sizeId: "30x40", frameId: "unframed", paperId: "cotton", tahmir: false }), lang)}
                   </span>
                 </div>
 
@@ -131,10 +136,10 @@ export default function ArchiveSection({ onSelectArtwork }) {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <h3 className="font-amiri text-xl font-bold text-[#14261E] group-hover:text-[#9E2A2B]">
-                      {artwork.title}
+                      {lang === "en" && artwork.titleEn ? artwork.titleEn : artwork.title}
                     </h3>
                     <p className="mt-1 text-xs text-[#14261E]/70">
-                      {artwork.paper} • {artwork.dimensions}
+                      {[artwork.paper, artwork.dimensions].filter(Boolean).join(" • ")}
                     </p>
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-1 border border-[#14261E]/20 px-2.5 py-1 text-xs font-medium group-hover:bg-[#14261E] group-hover:text-[#FBF9F5]">

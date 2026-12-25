@@ -27,7 +27,7 @@ export const TRANSLATIONS = {
     switchLangTitle: "Switch to English",
 
     heroBadge: "محترف الخط والطباعة الغائرة — المنطقة الشرقية",
-    heroTitle: "نُعيد للحرف العربي هيبة الحبر وملمس الورق القطني",
+    heroTitle: "نعيد للحرف العربي هيبة الحبر وملمس الورق القطني",
     heroDesc:
       "في دار النخيل بالدمام، نجمع بين أصالة الموازين الخطية الكلاسيكية وتقنيات الطباعة الحرفية لإنتاج المعلقات الشعرية، الهويات البصرية، والإصدارات المحدودة المرقمة.",
     heroTryLab: "جرّب مختبر الخط الحي",
@@ -103,7 +103,7 @@ export const TRANSLATIONS = {
     dashTabDrafts: "مسودات الخط",
     dashTabProfile: "البيانات",
     noOrdersYet: "لا توجد طلبات بعد",
-    taxInvoice: "فاتورة ضريبية",
+    taxInvoice: "ملخص الطلب",
     openInLab: "فتح في المختبر",
     address: "العنوان",
     saveChanges: "حفظ التعديلات",
@@ -141,7 +141,7 @@ export const TRANSLATIONS = {
     grandTotal: "الإجمالي",
     proceedToCheckout: "متابعة إتمام الطلب",
     signInToCheckout: "سجّل الدخول للشراء",
-    confirmAndPay: "تأكيد الطلب والدفع",
+    confirmAndPay: "تأكيد الطلب",
     confirmPlaceOrder:
       "سيتم تأكيد الطلب بإجمالي {total}. هل تريد المتابعة؟",
     confirmRemoveCartItem: "هل تريد إزالة «{title}» من السلة؟",
@@ -262,7 +262,7 @@ export const TRANSLATIONS = {
     dashTabDrafts: "Calligraphy Drafts",
     dashTabProfile: "Profile",
     noOrdersYet: "No orders yet",
-    taxInvoice: "Tax Invoice",
+    taxInvoice: "Order Summary",
     openInLab: "Open in Lab",
     address: "Address",
     saveChanges: "Save Changes",
@@ -300,7 +300,7 @@ export const TRANSLATIONS = {
     grandTotal: "Grand Total",
     proceedToCheckout: "Proceed to Checkout",
     signInToCheckout: "Sign in to Purchase",
-    confirmAndPay: "Confirm & Pay",
+    confirmAndPay: "Confirm Order",
     confirmPlaceOrder:
       "You are about to place this order for {total}. Continue?",
     confirmRemoveCartItem: "Remove “{title}” from your cart?",

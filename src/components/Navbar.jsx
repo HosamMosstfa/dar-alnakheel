@@ -92,7 +92,7 @@ export default function Navbar({ currentView, setCurrentView, onOpenAuth }) {
           className="group flex min-w-0 items-center gap-2.5 text-start sm:gap-3"
         >
           <BrandLogo size="md" className="group-hover:border-[#C59B27]" />
-          <div className="hidden sm:block">
+          <div className="block">
             <span className="font-amiri block truncate text-lg font-bold leading-none text-[#14261E] sm:text-xl">
               {t("brandName")}
             </span>

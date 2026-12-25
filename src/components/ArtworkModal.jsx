@@ -3,23 +3,26 @@ import { ShoppingBag, X } from "lucide-react";
 import { useCart } from "../context/CartContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
-import { resolveCalligraphyFont } from "../utils/fontHelper.js";
+import { resolveCalligraphyFont } from "../utils/fontHelper.mjs";
 import {
   calculateCustomItemPrice,
   formatPrice,
   FRAME_OPTIONS,
   PAPER_OPTIONS,
   SIZE_OPTIONS,
-} from "../utils/pricing.js";
+} from "../utils/pricing.mjs";
 
 export default function ArtworkModal({ artwork, onClose }) {
   const { lang, t } = useLanguage();
   const { addItem, setIsOpen } = useCart();
   const { showToast } = useToast();
-  const [sizeId, setSizeId] = useState("50x70");
-  const [frameId, setFrameId] = useState("walnut");
-  const [paperId, setPaperId] = useState("cotton");
-  const [tahmir, setTahmir] = useState(true);
+  const isIdentity = artwork?.category === "هويات بصرية";
+  const defaultSize = artwork?.dimensions?.includes("70 × 100") ? "70x100" : artwork?.dimensions?.includes("40 × 50") || artwork?.dimensions?.includes("30 × 40") ? "30x40" : "50x70";
+  const defaultPaper = artwork?.paper?.includes("أسود") ? "obsidian" : artwork?.paper?.includes("يدوي") ? "handmade" : "cotton";
+  const [sizeId, setSizeId] = useState(defaultSize);
+  const [frameId, setFrameId] = useState(isIdentity ? "unframed" : "walnut");
+  const [paperId, setPaperId] = useState(defaultPaper);
+  const [tahmir, setTahmir] = useState(!isIdentity && Boolean(artwork?.ink?.includes("تحمير")));
 
   useEffect(() => {
     if (!artwork) return undefined;
@@ -46,11 +49,16 @@ export default function ArtworkModal({ artwork, onClose }) {
 
   const handleAdd = () => {
     addItem({
+      productId: artwork.id,
+      sizeId: isIdentity ? "" : sizeId,
+      frameId: isIdentity ? "" : frameId,
+      paperId: isIdentity ? "" : paperId,
+      tahmir: isIdentity ? false : tahmir,
       title: lang === "en" && artwork.titleEn ? artwork.titleEn : artwork.title,
       font: lang === "en" ? font.labelEn : font.labelAr,
-      sizeLabel: lang === "en" ? size.labelEn : size.label,
-      frameLabel: lang === "en" ? frame.labelEn : frame.label,
-      paperLabel: lang === "en" ? paper.labelEn : paper.label,
+      sizeLabel: isIdentity ? artwork.dimensions : lang === "en" ? size.labelEn : size.label,
+      frameLabel: isIdentity ? (lang === "en" ? "Digital files + founding board" : "ملفات رقمية + لوحة تأسيسية") : lang === "en" ? frame.labelEn : frame.label,
+      paperLabel: isIdentity ? artwork.paper : lang === "en" ? paper.labelEn : paper.label,
       customText: artwork.excerpt,
       unitPrice: price,
       quantity: 1,
@@ -112,7 +120,7 @@ export default function ArtworkModal({ artwork, onClose }) {
               <label className="mb-1.5 block text-xs font-semibold">
                 {lang === "en" ? "Size" : "المقاس"}
               </label>
-              <select value={sizeId} onChange={(e) => setSizeId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
+              <select disabled={isIdentity} value={sizeId} onChange={(e) => setSizeId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
                 {SIZE_OPTIONS.map((item) => (
                   <option key={item.id} value={item.id}>{lang === "en" ? item.labelEn : item.label}</option>
                 ))}
@@ -123,7 +131,7 @@ export default function ArtworkModal({ artwork, onClose }) {
               <label className="mb-1.5 block text-xs font-semibold">
                 {lang === "en" ? "Frame" : "الإطار"}
               </label>
-              <select value={frameId} onChange={(e) => setFrameId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
+              <select disabled={isIdentity} value={frameId} onChange={(e) => setFrameId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
                 {FRAME_OPTIONS.map((item) => (
                   <option key={item.id} value={item.id}>{lang === "en" ? item.labelEn : item.label}</option>
                 ))}
@@ -134,7 +142,7 @@ export default function ArtworkModal({ artwork, onClose }) {
               <label className="mb-1.5 block text-xs font-semibold">
                 {lang === "en" ? "Paper" : "الورق"}
               </label>
-              <select value={paperId} onChange={(e) => setPaperId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
+              <select disabled={isIdentity} value={paperId} onChange={(e) => setPaperId(e.target.value)} className="w-full border border-[#14261E]/25 bg-white px-3 py-2.5 text-sm">
                 {PAPER_OPTIONS.map((item) => (
                   <option key={item.id} value={item.id}>{lang === "en" ? item.labelEn : item.label}</option>
                 ))}
@@ -143,12 +151,12 @@ export default function ArtworkModal({ artwork, onClose }) {
 
             <label className="flex cursor-pointer items-center justify-between border border-[#14261E]/20 bg-white p-3 text-xs">
               <span>{lang === "en" ? "Vermilion diacritic treatment" : "تحمير التشكيل بالزنجفر"}</span>
-              <input type="checkbox" checked={tahmir} onChange={(e) => setTahmir(e.target.checked)} className="accent-[#9E2A2B]" />
+              <input type="checkbox" disabled={isIdentity} checked={tahmir} onChange={(e) => setTahmir(e.target.checked)} className="accent-[#9E2A2B]" />
             </label>
 
             <div className="border-t border-[#14261E]/15 pt-5">
               <div className="flex items-end justify-between">
-                <span className="text-xs text-[#14261E]/65">{t("grandTotal")}</span>
+                <span className="text-xs text-[#14261E]/65">{lang === "en" ? "Piece price before VAT & shipping" : "سعر القطعة قبل الضريبة والشحن"}</span>
                 <strong className="font-amiri text-2xl text-[#9E2A2B]">{formatPrice(price, lang)}</strong>
               </div>
               <button

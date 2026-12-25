@@ -5,8 +5,9 @@ import {
   useEffect,
   useMemo,
   useCallback,
+  useRef,
 } from "react";
-import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
+import { supabase, isSupabaseConfigured, isDemoMode } from "../lib/supabase.mjs";
 import { useToast } from "./ToastContext.jsx";
 
 const AuthContext = createContext(null);
@@ -17,7 +18,6 @@ const DEMO_SPECIMENS_KEY = "dar_alnakheel_demo_specimens";
 
 function buildFallbackProfile(authUser, extra = {}) {
   const email = String(authUser?.email || extra.email || "").trim();
-  const isDefaultAdmin = email.toLowerCase().includes("admin");
   return {
     id: authUser?.id || `demo-${Math.random().toString(36).slice(2, 10)}`,
     email,
@@ -30,7 +30,9 @@ function buildFallbackProfile(authUser, extra = {}) {
     phone: extra.phone || authUser?.user_metadata?.phone || "",
     city: extra.city || authUser?.user_metadata?.city || "الدمام",
     address: extra.address || authUser?.user_metadata?.address || "",
-    role: extra.role || (isDefaultAdmin ? "admin" : "customer"),
+    // Admin is assigned in the database only. The explicit role is honored
+    // solely for the local demo workspace, never for a real account.
+    role: isDemoMode && extra.role === "admin" ? "admin" : "customer",
   };
 }
 
@@ -48,8 +50,10 @@ export function AuthProvider({ children }) {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const { showToast } = useToast();
+  const profileLoadSeq = useRef(0);
 
   const loadUserProfile = useCallback(async (authUser) => {
+    const seq = ++profileLoadSeq.current;
     if (!authUser) {
       setProfile(null);
       return null;
@@ -67,6 +71,7 @@ export function AuthProvider({ children }) {
         .maybeSingle();
 
       if (error) throw new Error(error.message);
+      if (seq !== profileLoadSeq.current) return null;
       if (existingProfile) {
         setProfile(existingProfile);
         return existingProfile;
@@ -82,10 +87,11 @@ export function AuthProvider({ children }) {
       if (!createdProfile) {
         throw new Error("Could not load or create the account profile.");
       }
-
+      if (seq !== profileLoadSeq.current) return null;
       setProfile(createdProfile);
       return createdProfile;
     } catch (error) {
+      if (seq !== profileLoadSeq.current) return null;
       const fallback = buildFallbackProfile(authUser);
       setProfile(fallback);
       showToast(error?.message || "تعذر تحميل بيانات الحساب.", "error");
@@ -98,6 +104,10 @@ export function AuthProvider({ children }) {
 
     async function initAuth() {
       if (!isSupabaseConfigured || !supabase) {
+        if (!isDemoMode) {
+          if (isMounted) setLoading(false);
+          return;
+        }
         try {
           const savedSession = JSON.parse(
             localStorage.getItem(DEMO_SESSION_KEY) || "null",
@@ -178,6 +188,11 @@ export function AuthProvider({ children }) {
       }
 
       if (!isSupabaseConfigured || !supabase) {
+        if (!isDemoMode) {
+          throw new Error(
+            "تسجيل الدخول غير مفعّل بعد. لم تُربط قاعدة البيانات بالموقع.",
+          );
+        }
         const users = getDemoUsers();
         const existing = users.find(
           (u) => u.email.toLowerCase() === email.toLowerCase(),
@@ -185,21 +200,23 @@ export function AuthProvider({ children }) {
         if (!existing && !isDemoPayload) {
           throw new Error("هذا الحساب غير مسجّل. أنشئ حساباً جديداً أولاً.");
         }
-        if (existing && !isDemoPayload && existing.password !== password) {
-          throw new Error("كلمة المرور غير صحيحة.");
-        }
         const uid = `demo-${Math.random().toString(36).slice(2, 10)}`;
         const demoUser = existing
           ? { id: existing.id, email: existing.email }
           : { id: uid, email };
         const demoProfile = existing
           ? buildFallbackProfile(demoUser, existing)
-          : buildFallbackProfile(demoUser);
+          : buildFallbackProfile(demoUser, {
+              role:
+                typeof emailOrPayload === "object"
+                  ? emailOrPayload.role
+                  : undefined,
+            });
 
         if (!existing) {
           localStorage.setItem(
             DEMO_USERS_KEY,
-            JSON.stringify([{ ...demoProfile, password }, ...users]),
+            JSON.stringify([demoProfile, ...users]),
           );
         }
         setUser(demoUser);
@@ -235,6 +252,11 @@ export function AuthProvider({ children }) {
     }
 
     if (!isSupabaseConfigured || !supabase) {
+      if (!isDemoMode) {
+        throw new Error(
+          "إنشاء الحسابات غير مفعّل بعد. لم تُربط قاعدة البيانات بالموقع.",
+        );
+      }
       const users = getDemoUsers();
       if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
         throw new Error("هذا البريد الإلكتروني مسجّل مسبقاً.");
@@ -251,7 +273,7 @@ export function AuthProvider({ children }) {
       });
       localStorage.setItem(
         DEMO_USERS_KEY,
-        JSON.stringify([{ ...demoProfile, password }, ...users]),
+        JSON.stringify([demoProfile, ...users]),
       );
       setUser(demoUser);
       setProfile(demoProfile);
@@ -269,6 +291,11 @@ export function AuthProvider({ children }) {
     });
     if (error) throw new Error(error.message);
 
+    if (data?.user && !data?.session) {
+      // Email confirmation is required; there is no session yet, so do not
+      // pretend the account is signed in.
+      return { ...data, needsEmailConfirmation: true };
+    }
     if (data?.user) {
       const newProfile = buildFallbackProfile(data.user, {
         fullName,
@@ -276,7 +303,10 @@ export function AuthProvider({ children }) {
         city,
         address,
       });
-      await supabase.from("profiles").upsert([newProfile]);
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .upsert([newProfile]);
+      if (profileError) throw new Error(profileError.message);
       setUser(data.user);
       setProfile(newProfile);
     }
@@ -317,8 +347,7 @@ export function AuthProvider({ children }) {
             DEMO_ORDERS_KEY,
             JSON.stringify(
               savedOrders.map((order) =>
-                order.user_id === user.id ||
-                order.customer_email === user.email
+                order.user_id === user.id
                   ? {
                       ...order,
                       customer_name: merged.full_name,
@@ -394,14 +423,30 @@ export function AuthProvider({ children }) {
     setProfile(null);
   }, [user]);
 
-  const signOut = useCallback(async () => {
-    if (isSupabaseConfigured && supabase) {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw new Error(error.message);
+  const resetPassword = useCallback(async (emailValue) => {
+    const email = String(emailValue || "").trim();
+    if (!email) throw new Error("يرجى إدخال البريد الإلكتروني أولاً.");
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error("استعادة كلمة المرور غير مفعّلة بعد لأن قاعدة البيانات غير مربوطة.");
     }
-    localStorage.removeItem(DEMO_SESSION_KEY);
-    setUser(null);
-    setProfile(null);
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin,
+    });
+    if (error) throw new Error(error.message);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    profileLoadSeq.current += 1;
+    try {
+      if (isSupabaseConfigured && supabase) {
+        const { error } = await supabase.auth.signOut();
+        if (error) throw new Error(error.message);
+      }
+    } finally {
+      localStorage.removeItem(DEMO_SESSION_KEY);
+      setUser(null);
+      setProfile(null);
+    }
   }, []);
 
   const isAdmin = profile?.role === "admin";
@@ -416,6 +461,7 @@ export function AuthProvider({ children }) {
       signUp,
       updateProfile,
       deleteAccount,
+      resetPassword,
       signOut,
     }),
     [
@@ -427,6 +473,7 @@ export function AuthProvider({ children }) {
       signUp,
       updateProfile,
       deleteAccount,
+      resetPassword,
       signOut,
     ],
   );

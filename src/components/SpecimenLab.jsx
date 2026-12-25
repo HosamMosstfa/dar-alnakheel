@@ -14,14 +14,14 @@ import {
   Plus,
   Copy,
 } from "lucide-react";
-import { FONTS, PRESET_TEXTS } from "../data/catalog.js";
+import { FONTS, PRESET_TEXTS } from "../data/catalog.mjs";
 import { renderWithTahmir } from "../utils/diacritics.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useCart } from "../context/CartContext.jsx";
 import { useLanguage } from "../context/LanguageContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
-import { supabase, isSupabaseConfigured } from "../lib/supabase.js";
-import { calculateCustomItemPrice, formatPrice } from "../utils/pricing.js";
+import { supabase, isSupabaseConfigured, isDemoMode } from "../lib/supabase.mjs";
+import { calculateCustomItemPrice, formatPrice } from "../utils/pricing.mjs";
 
 function generateSpecimenId() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -157,10 +157,27 @@ export default function SpecimenLab({
               font_size: record.font_size,
               tahmir_enabled: record.tahmir_enabled,
               dark_paper: record.dark_paper,
+              alignment: record.alignment,
+              line_height: record.line_height,
+              letter_spacing: record.letter_spacing,
+              ink_color: record.ink_color,
               created_at: record.created_at,
             },
           ]);
-        savedRemotely = !error;
+        if (error) {
+          throw new Error(
+            lang === "en"
+              ? "Could not save the design to your account. Please try again."
+              : "تعذر حفظ التصميم في حسابك، حاول مرة أخرى.",
+          );
+        }
+        savedRemotely = true;
+      } else if (!isDemoMode) {
+        throw new Error(
+          lang === "en"
+            ? "Accounts are not enabled yet, so designs cannot be saved."
+            : "الحسابات غير مفعّلة بعد، فلا يمكن حفظ التصاميم.",
+        );
       }
 
       if (!savedRemotely) {
@@ -187,10 +204,10 @@ export default function SpecimenLab({
         lang === "en"
           ? savedRemotely
             ? "Design saved to your account"
-            : "Design saved locally to your account"
+            : "Design saved on this device (demo mode)"
           : savedRemotely
             ? "تم حفظ التصميم في حسابك"
-            : "تم حفظ التصميم محليًا في حسابك",
+            : "تم حفظ التصميم على هذا الجهاز (وضع تجريبي)",
       );
       setTimeout(() => setSavedSuccess(false), 3000);
     } catch (err) {
@@ -225,8 +242,20 @@ export default function SpecimenLab({
       font: lang === "en" ? activeFont.latinName : activeFont.name,
       sizeLabel: lang === "en" ? "Medium (50 × 70 cm)" : "متوسط (50 × 70 سم)",
       frameLabel: lang === "en" ? "Natural Walnut Frame" : "إطار خشب جوز طبيعي",
-      paperLabel:
-        lang === "en" ? "Ivory Cotton 320gsm" : "ورق قطني عاجي 320 جم",
+      paperLabel: darkPaper
+        ? lang === "en" ? "Dark paper" : "ورق داكن"
+        : lang === "en" ? "Ivory Cotton 320gsm" : "ورق قطني عاجي 320 جم",
+      productId: "lab-custom",
+      sizeId: "50x70",
+      frameId: "walnut",
+      paperId: darkPaper ? "obsidian" : "cotton",
+      tahmir: tahmirEnabled,
+      fontId: activeFont.id,
+      inkColor,
+      darkPaper,
+      alignment,
+      fontSize,
+      lineHeight,
       customText: cleanText,
       unitPrice: labItemPrice,
     });
@@ -250,7 +279,7 @@ export default function SpecimenLab({
     setSaveError("");
     onSendToCommission({
       customText: cleanText,
-      font: lang === "en" ? activeFont.latinName : activeFont.name,
+      font: activeFont.name,
     });
   };
 
@@ -348,7 +377,7 @@ export default function SpecimenLab({
                 }}
                 className="border border-[#14261E]/20 px-2.5 py-1 text-xs transition-colors hover:bg-[#14261E] hover:text-[#FBF9F5]"
               >
-                {preset.label}
+                {lang === "en" ? preset.labelEn || preset.label : preset.label}
               </button>
             ))}
           </div>
@@ -445,7 +474,7 @@ export default function SpecimenLab({
             <input
               type="range"
               min="-2"
-              max="8"
+              max="0"
               step="0.5"
               value={letterSpacing}
               onChange={(e) => setLetterSpacing(Number(e.target.value))}
@@ -560,7 +589,7 @@ export default function SpecimenLab({
           </div>
 
           {saveError && (
-            <p className="mt-3 text-xs text-[#E06D6E]">{saveError}</p>
+            <p className="mt-3 text-xs font-semibold text-[#FF9D9E]">{saveError}</p>
           )}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -595,7 +624,7 @@ export default function SpecimenLab({
               >
                 <ShoppingBag className="h-3.5 w-3.5" />
                 <span>
-                  {t("addToCart")} ({formatPrice(labItemPrice)})
+                  {t("addToCart")} ({formatPrice(labItemPrice, lang)})
                 </span>
               </button>
 
